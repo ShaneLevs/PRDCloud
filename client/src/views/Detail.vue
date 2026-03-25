@@ -79,25 +79,18 @@
         <div v-if="request?.prototypeFiles?.length && viewMode !== 'doc'" class="prototype-wrapper">
           <!-- 原型文件选择器 -->
           <div class="prototype-selector">
-            <el-dropdown trigger="click" @command="handlePrototypeChange">
-              <el-button type="primary" size="small">
-                <el-icon><Document /></el-icon>
-                <span class="selector-text">{{ currentPrototypeName }}</span>
-                <el-icon class="el-icon--right"><ArrowDown /></el-icon>
-              </el-button>
-              <template #dropdown>
-                <el-dropdown-menu>
-                  <el-dropdown-item
-                    v-for="file in request.prototypeFiles"
-                    :key="file.path"
-                    :command="file.path"
-                    :class="{ 'is-active': currentPrototypePath === file.path }"
-                  >
-                    {{ file.name }}
-                  </el-dropdown-item>
-                </el-dropdown-menu>
-              </template>
-            </el-dropdown>
+            <div class="proto-tabs">
+              <button
+                v-for="file in request.prototypeFiles"
+                :key="file.path"
+                class="proto-tab"
+                :class="{ active: currentPrototypePath === file.path }"
+                @click="handlePrototypeChange(file.path)"
+                :title="file.name"
+              >
+                {{ file.name }}
+              </button>
+            </div>
           </div>
           <!-- 原型查看器 -->
           <div class="prototype-content">
@@ -207,15 +200,18 @@ onMounted(async () => {
       currentPrototypePath.value = request.value.prototypeFiles[0].path;
     }
 
+    // 设置默认文档：优先选择名字包含"需求文档"的，否则使用第一个
+    if (request.value?.docList?.length > 0) {
+      const xuqiuIndex = request.value.docList.findIndex(doc => doc.name.includes('需求文档'));
+      currentDocIndex.value = xuqiuIndex >= 0 ? xuqiuIndex : 0;
+    }
+
     // 智能切换：根据内容类型选择默认视图
     const hasDoc = request.value?.hasDoc || request.value?.docList?.length > 0;
     const hasPrototype = request.value?.hasPrototype || request.value?.prototypeFiles?.length > 0;
 
-    if (hasDoc && hasPrototype) {
-      // 两者都有，使用并排视图（默认）
-      viewMode.value = 'split';
-    } else if (hasDoc) {
-      // 只有文档，使用文档视图
+    if (hasDoc) {
+      // 有文档时，默认使用文档视图
       viewMode.value = 'doc';
     } else if (hasPrototype) {
       // 只有原型，使用原型视图
@@ -360,28 +356,42 @@ function goBack() {
   padding: 12px 16px;
   background: #f8f9fa;
   border-bottom: 1px solid #e8e8e8;
-  display: flex;
-  align-items: center;
-  gap: 12px;
   flex-shrink: 0;
 }
 
-.prototype-selector .selector-text {
-  margin-left: 6px;
-  margin-right: 4px;
+.proto-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.proto-tab {
+  padding: 6px 14px;
+  font-size: 13px;
+  color: #333;
+  background: white;
+  border: 1px solid #e0e0e0;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.2s;
+  white-space: nowrap;
+}
+
+.proto-tab:hover {
+  border-color: #4f46e5;
+  color: #4f46e5;
+}
+
+.proto-tab.active {
+  background: #4f46e5;
+  color: white;
+  border-color: #4f46e5;
 }
 
 .prototype-content {
   flex: 1;
   overflow: hidden;
   position: relative;
-}
-
-/* 下拉菜单激活项样式 */
-:deep(.el-dropdown-menu__item.is-active) {
-  color: #4f46e5;
-  background-color: #f0f0ff;
-  font-weight: 500;
 }
 
 .splitter {

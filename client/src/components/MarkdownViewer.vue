@@ -5,19 +5,18 @@
       <!-- 文档切换器 -->
       <div v-if="docList.length > 1" class="doc-switcher">
         <div class="doc-switcher-title">文档选择</div>
-        <el-select
-          v-model="localDocIndex"
-          size="small"
-          class="doc-select"
-          @change="onDocChange"
-        >
-          <el-option
+        <div class="doc-tabs">
+          <button
             v-for="(doc, index) in docList"
             :key="index"
-            :label="doc.name"
-            :value="index"
-          />
-        </el-select>
+            class="doc-tab"
+            :class="{ active: localDocIndex === index }"
+            @click="localDocIndex = index; onDocChange(index)"
+            :title="doc.name"
+          >
+            {{ doc.name }}
+          </button>
+        </div>
       </div>
       <!-- 目录 -->
       <template v-if="toc.length > 0">
@@ -123,7 +122,8 @@ function onDocChange(index) {
 // 配置 marked
 marked.setOptions({
   breaks: true,
-  gfm: true
+  gfm: true,
+  async: false
 });
 
 // 提取标题生成目录
@@ -270,12 +270,36 @@ watch(() => props.content, async () => {
   margin-bottom: 8px;
 }
 
-.doc-select {
-  width: 100%;
+.doc-tabs {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
 }
 
-.doc-select :deep(.el-input__wrapper) {
+.doc-tab {
+  padding: 8px 12px;
+  font-size: 13px;
+  color: #333;
+  background: transparent;
+  border: 1px solid #e0e0e0;
   border-radius: 6px;
+  cursor: pointer;
+  text-align: left;
+  transition: all 0.2s;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.doc-tab:hover {
+  background: #f0f0f0;
+  border-color: #ccc;
+}
+
+.doc-tab.active {
+  background: #4f46e5;
+  color: white;
+  border-color: #4f46e5;
 }
 
 .toc-header {
@@ -386,6 +410,9 @@ watch(() => props.content, async () => {
   border-radius: 8px;
   min-height: 100%;
   transition: all 0.3s ease;
+  max-width: 100%;
+  overflow-x: hidden;
+  box-sizing: border-box;
 }
 
 /* 目录收起时内容区域扩展 */
@@ -504,6 +531,26 @@ watch(() => props.content, async () => {
 
 .markdown-viewer :deep(a:hover) {
   text-decoration: underline;
+}
+
+/* 图片自适应 */
+.markdown-viewer :deep(img) {
+  max-width: 100% !important;
+  height: auto !important;
+  display: block;
+  margin: 16px 0;
+}
+
+/* 表格容器支持横向滚动 */
+.table-wrapper {
+  overflow-x: auto;
+  margin: 16px 0;
+}
+
+.markdown-viewer :deep(table) {
+  width: 100%;
+  border-collapse: collapse;
+  min-width: 100%;
 }
 
 /* 响应式 */

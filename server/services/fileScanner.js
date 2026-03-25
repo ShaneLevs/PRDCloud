@@ -9,7 +9,7 @@ const DATA_DIR = path.resolve(process.cwd(), '..', 'data');
 export async function scanRequests() {
   try {
     const entries = await fs.readdir(DATA_DIR, { withFileTypes: true });
-    const folders = entries.filter(e => e.isDirectory());
+    const folders = entries.filter(e => e.isDirectory() && !e.name.startsWith('.'));
 
     const requests = await Promise.all(
       folders.map(async (folder) => {
@@ -19,6 +19,14 @@ export async function scanRequests() {
         // 检查是否有 markdown 文件
         const files = await fs.readdir(folderPath);
         const mdFiles = files.filter(f => f.endsWith('.md'));
+        // 排序：包含"需求文档"的排在前面
+        mdFiles.sort((a, b) => {
+          const aHasXuqiu = a.includes('需求文档');
+          const bHasXuqiu = b.includes('需求文档');
+          if (aHasXuqiu && !bHasXuqiu) return -1;
+          if (!aHasXuqiu && bHasXuqiu) return 1;
+          return a.localeCompare(b);
+        });
 
         // 检查是否有原型文件夹
         const prototypePath = path.join(folderPath, '原型');
@@ -77,6 +85,15 @@ export async function getRequestDetail(id) {
         return { name: filename, content };
       })
     );
+
+    // 排序：包含"需求文档"的排在前面
+    docList.sort((a, b) => {
+      const aHasXuqiu = a.name.includes('需求文档');
+      const bHasXuqiu = b.name.includes('需求文档');
+      if (aHasXuqiu && !bHasXuqiu) return -1;
+      if (!aHasXuqiu && bHasXuqiu) return 1;
+      return a.name.localeCompare(b.name);
+    });
 
     // 检查原型
     const prototypePath = path.join(folderPath, '原型');
