@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(cd /d D:PRDCloud)",
+      "Bash(powershell -Command \"$content = ''@echo off:*)",
+      "Bash(node fix-encoding.js)",
+      "Bash(node:*)"
+    ]
+  }
+}

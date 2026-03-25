@@ -1,0 +1,16 @@
+{
+  "name": "doc-share-service",
+  "version": "1.0.0",
+  "description": "文档与原型分享服务",
+  "scripts": {
+    "dev": "concurrently \"npm run server\" \"npm run client\"",
+    "server": "cd server && npm run dev",
+    "client": "cd client && npm run dev",
+    "build": "cd client && npm run build",
+    "start": "cd server && npm start",
+    "lan": "npm run build && cd server && set NODE_ENV=production&& node index.js"
+  },
+  "devDependencies": {
+    "concurrently": "^8.2.0"
+  }
+}
