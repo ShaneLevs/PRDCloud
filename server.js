@@ -4,6 +4,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { networkInterfaces } from 'os';
 import requestRoutes from './routes/requests.js';
+import starRoutes from './routes/stars.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -14,6 +15,7 @@ app.use(express.json());
 
 // API 路由
 app.use('/api/requests', requestRoutes);
+app.use('/api/stars', starRoutes);
 
 // 生产环境：提供静态文件
 if (process.env.NODE_ENV === 'production') {

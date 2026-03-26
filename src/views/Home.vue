@@ -22,31 +22,81 @@
       </div>
 
       <!-- 项目列表 -->
-      <div v-else class="grid">
-        <div
-          v-for="req in requests"
-          :key="req.id"
-          class="card"
-          @click="goToDetail(req.id)"
-        >
-          <div class="card-top">
-            <h3 class="name">{{ req.name }}</h3>
-            <div class="time" :title="formatAbsoluteTime(req.updateTime)">
-              {{ formatRelativeTime(req.updateTime) }}
+      <div v-else>
+        <!-- 已标星区域 -->
+        <div v-if="starredRequests.length" class="section">
+          <h2 class="section-title">⭐ 已标星</h2>
+          <div class="grid">
+            <div
+              v-for="req in starredRequests"
+              :key="req.id"
+              class="card"
+              @click="goToDetail(req.id)"
+            >
+              <div class="card-top">
+                <h3 class="name">{{ req.name }}</h3>
+                <div class="card-top-right">
+                  <el-icon
+                    class="star-icon starred"
+                    @click.stop="handleToggleStar(req.name)"
+                  ><StarFilled /></el-icon>
+                  <span class="time" :title="formatAbsoluteTime(req.updateTime)">
+                    {{ formatRelativeTime(req.updateTime) }}
+                  </span>
+                </div>
+              </div>
+              <div class="card-bottom">
+                <div class="tags">
+                  <span v-if="req.hasDoc" class="tag doc">
+                    <el-icon><Document /></el-icon>
+                    {{ req.docList.length }}
+                  </span>
+                  <span v-if="req.hasPrototype" class="tag prototype">
+                    <el-icon><Monitor /></el-icon>
+                    {{ req.prototypeCount || 0 }}
+                  </span>
+                </div>
+                <el-icon class="arrow"><ArrowRight /></el-icon>
+              </div>
             </div>
           </div>
-          <div class="card-bottom">
-            <div class="tags">
-              <span v-if="req.hasDoc" class="tag doc">
-                <el-icon><Document /></el-icon>
-                {{ req.docList.length }}
-              </span>
-              <span v-if="req.hasPrototype" class="tag prototype">
-                <el-icon><Monitor /></el-icon>
-                {{ req.prototypeCount || 0 }}
-              </span>
+        </div>
+
+        <!-- 其他项目区域 -->
+        <div v-if="otherRequests.length" class="section">
+          <div class="grid">
+            <div
+              v-for="req in otherRequests"
+              :key="req.id"
+              class="card"
+              @click="goToDetail(req.id)"
+            >
+              <div class="card-top">
+                <h3 class="name">{{ req.name }}</h3>
+                <div class="card-top-right">
+                  <el-icon
+                    class="star-icon"
+                    @click.stop="handleToggleStar(req.name)"
+                  ><Star /></el-icon>
+                  <span class="time" :title="formatAbsoluteTime(req.updateTime)">
+                    {{ formatRelativeTime(req.updateTime) }}
+                  </span>
+                </div>
+              </div>
+              <div class="card-bottom">
+                <div class="tags">
+                  <span v-if="req.hasDoc" class="tag doc">
+                    <el-icon><Document /></el-icon>
+                    {{ req.docList.length }}
+                  </span>
+                  <span v-if="req.hasPrototype" class="tag prototype">
+                    <el-icon><Monitor /></el-icon>
+                    {{ req.prototypeCount || 0 }}
+                  </span>
+                </div>
+                <el-icon class="arrow"><ArrowRight /></el-icon>
+              </div>
             </div>
-            <el-icon class="arrow"><ArrowRight /></el-icon>
           </div>
         </div>
       </div>
@@ -55,18 +105,35 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue';
+import { ref, onMounted, computed } from 'vue';
 import { useRouter } from 'vue-router';
 import { getRequests } from '../api/requests.js';
-import { Collection, FolderOpened, Document, Monitor, ArrowRight } from '@element-plus/icons-vue';
+import { getStars, toggleStar } from '../api/stars.js';
+import { Collection, FolderOpened, Document, Monitor, ArrowRight, Star, StarFilled } from '@element-plus/icons-vue';
 
 const router = useRouter();
 const requests = ref([]);
+const stars = ref([]);
 const loading = ref(true);
+
+// 已标星项目
+const starredRequests = computed(() => {
+  return requests.value.filter(req => stars.value.includes(req.name));
+});
+
+// 未标星项目
+const otherRequests = computed(() => {
+  return requests.value.filter(req => !stars.value.includes(req.name));
+});
 
 onMounted(async () => {
   try {
-    requests.value = await getRequests();
+    const [reqs, starList] = await Promise.all([
+      getRequests(),
+      getStars()
+    ]);
+    requests.value = reqs;
+    stars.value = starList;
   } catch (error) {
     console.error(error);
   } finally {
@@ -76,6 +143,20 @@ onMounted(async () => {
 
 function goToDetail(id) {
   router.push(`/view/${id}`);
+}
+
+async function handleToggleStar(name) {
+  try {
+    const result = await toggleStar(name);
+    if (result.starred) {
+      stars.value.push(name);
+    } else {
+      const index = stars.value.indexOf(name);
+      if (index > -1) stars.value.splice(index, 1);
+    }
+  } catch (error) {
+    console.error(error);
+  }
 }
 
 function formatAbsoluteTime(time) {
@@ -181,6 +262,18 @@ function formatRelativeTime(time) {
   gap: 16px;
 }
 
+/* 区域 */
+.section {
+  margin-bottom: 32px;
+}
+
+.section-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: #1a1a1a;
+  margin: 0 0 16px 0;
+}
+
 /* 项目卡片 */
 .card {
   background: #fff;
@@ -202,6 +295,29 @@ function formatRelativeTime(time) {
   align-items: flex-start;
   gap: 12px;
   margin-bottom: 16px;
+}
+
+.card-top-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.star-icon {
+  font-size: 18px;
+  color: #ccc;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.star-icon:hover {
+  color: #f59e0b;
+  transform: scale(1.1);
+}
+
+.star-icon.starred {
+  color: #f59e0b;
 }
 
 .name {
