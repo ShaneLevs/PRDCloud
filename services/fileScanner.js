@@ -1,7 +1,7 @@
 import fs from 'fs/promises';
 import path from 'path';
 
-const DATA_DIR = path.resolve(process.cwd(), '..', 'data');
+const DATA_DIR = path.resolve(process.cwd(), 'data');
 
 /**
  * 扫描所有需求文件夹

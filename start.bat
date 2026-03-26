@@ -7,12 +7,12 @@ chcp 65001 >nul
 
 cd /d "%~dp0"
 
-if not exist "client\dist\index.html" (
-    echo Building client...
+if not exist "dist\index.html" (
+    echo Building...
     call npm run build
 )
 
 set NODE_ENV=production
-cd server && node index.js
+node server.js
 
 pause

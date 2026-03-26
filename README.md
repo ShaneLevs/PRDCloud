@@ -21,30 +21,21 @@
 ### 安装依赖
 
 ```bash
-# 安装根目录依赖
 npm install
-
-# 安装服务器依赖
-cd server && npm install
-
-# 安装客户端依赖
-cd client && npm install
 ```
 
 ### 开发模式
 
 ```bash
-# 同时启动客户端和服务器
 npm run dev
 ```
 
-- 客户端：`http://localhost:5173`
-- 服务器：`http://localhost:3000`
+- 前端：`http://localhost:5173`
+- 后端：`http://localhost:3456`
 
 ### 生产部署
 
 ```bash
-# 构建并启动生产服务器
 npm run lan
 ```
 
@@ -54,16 +45,23 @@ npm run lan
 start.bat
 ```
 
-访问 `http://localhost:3000` 或局域网 IP。
+访问 `http://localhost:3456` 或局域网 IP。
 
 ## 项目结构
 
 ```
-├── client/          # Vue 3 前端
-├── server/          # Express 后端
+├── src/             # Vue 前端源码
+│   ├── components/  # 组件
+│   ├── views/       # 页面
+│   ├── router/      # 路由
+│   └── api/         # API 接口
+├── routes/          # Express 路由
+├── services/        # Express 服务
 ├── data/            # 项目内容（Markdown + HTML 原型）
-├── CLAUDE.md        # 开发指南
-└── README.md        # 本文件
+├── dist/            # 构建输出
+├── server.js        # Express 入口
+├── vite.config.js   # Vite 配置
+└── package.json     # 依赖配置
 ```
 
 ## 添加项目

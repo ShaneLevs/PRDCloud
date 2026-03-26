@@ -35,7 +35,7 @@ router.get('/prototype/:id/*', async (req, res) => {
 
     // 安全检查：确保路径在原型文件夹内
     const resolvedPath = path.resolve(fullPath);
-    const prototypeBase = path.resolve(process.cwd(), '..', 'data', id, '原型');
+    const prototypeBase = path.resolve(process.cwd(), 'data', id, '原型');
 
     if (!resolvedPath.startsWith(prototypeBase)) {
       return res.status(403).json({ error: '禁止访问' });

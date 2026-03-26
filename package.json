@@ -1,16 +1,28 @@
 {
-  "name": "doc-share-service",
+  "name": "prdcloud",
   "version": "1.0.0",
-  "description": "文档与原型分享服务",
+  "description": "Document and prototype sharing service",
+  "type": "module",
   "scripts": {
-    "dev": "concurrently \"npm run server\" \"npm run client\"",
-    "server": "cd server && npm run dev",
-    "client": "cd client && npm run dev",
-    "build": "cd client && npm run build",
-    "start": "cd server && npm start",
-    "lan": "npm run build && cd server && set NODE_ENV=production&& node index.js"
+    "dev": "concurrently \"vite\" \"nodemon server.js\"",
+    "build": "vite build",
+    "start": "set NODE_ENV=production && node server.js",
+    "lan": "npm run build && set NODE_ENV=production && node server.js"
+  },
+  "dependencies": {
+    "vue": "^3.3.4",
+    "vue-router": "^4.2.4",
+    "element-plus": "^2.3.14",
+    "marked": "^9.0.0",
+    "mermaid": "^10.6.0",
+    "@element-plus/icons-vue": "^2.1.0",
+    "express": "^4.18.2",
+    "cors": "^2.8.5"
   },
   "devDependencies": {
+    "@vitejs/plugin-vue": "^4.3.4",
+    "vite": "^4.4.9",
+    "nodemon": "^3.0.1",
     "concurrently": "^8.2.0"
   }
 }
