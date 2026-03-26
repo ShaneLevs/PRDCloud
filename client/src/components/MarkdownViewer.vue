@@ -1,7 +1,7 @@
 <template>
   <div class="markdown-container" :class="{ 'toc-collapsed': !isTocExpanded }">
     <!-- 目录侧边栏 -->
-    <aside class="toc-sidebar" v-if="showSidebar" v-show="isTocExpanded">
+    <aside class="toc-sidebar" v-if="showSidebar" v-show="isTocExpanded" :class="{ 'floating': isSplitMode }">
       <!-- 文档切换器 -->
       <div v-if="docList.length > 1" class="doc-switcher">
         <div class="doc-switcher-title">文档选择</div>
@@ -56,6 +56,13 @@
       <el-icon><Expand /></el-icon>
     </div>
 
+    <!-- 遮罩层（浮窗模式下显示） -->
+    <div
+      v-if="isSplitMode && isTocExpanded"
+      class="toc-overlay"
+      @click="isTocExpanded = false"
+    ></div>
+
     <!-- 内容区域 -->
     <div ref="contentRef" class="markdown-viewer" v-html="renderedContent"></div>
   </div>
@@ -79,6 +86,10 @@ const props = defineProps({
   modelValue: {
     type: Number,
     default: 0
+  },
+  viewMode: {
+    type: String,
+    default: 'doc' // 'doc' | 'split' | 'prototype'
   }
 });
 
@@ -88,6 +99,15 @@ const contentRef = ref(null);
 const toc = ref([]);
 const isTocExpanded = ref(true);
 const STORAGE_KEY = 'markdown-viewer-toc-expanded';
+
+// 监听视图模式变化，在并排查看模式下自动收缩目录
+const isSplitMode = computed(() => props.viewMode === 'split');
+
+watch(() => props.viewMode, (newMode) => {
+  if (newMode === 'split') {
+    isTocExpanded.value = false;
+  }
+}, { immediate: true });
 
 // 本地文档索引
 const localDocIndex = computed({
@@ -100,18 +120,24 @@ const showSidebar = computed(() => {
   return toc.value.length > 0 || props.docList.length > 1;
 });
 
-// 从 localStorage 读取用户偏好
+// 从 localStorage 读取用户偏好（仅在非并排模式下）
 onMounted(() => {
-  const savedState = localStorage.getItem(STORAGE_KEY);
-  if (savedState !== null) {
-    isTocExpanded.value = savedState === 'true';
+  // 非并排模式下才读取 localStorage
+  if (props.viewMode !== 'split') {
+    const savedState = localStorage.getItem(STORAGE_KEY);
+    if (savedState !== null) {
+      isTocExpanded.value = savedState === 'true';
+    }
   }
 });
 
 // 切换目录展开/收起状态
 function toggleToc() {
   isTocExpanded.value = !isTocExpanded.value;
-  localStorage.setItem(STORAGE_KEY, isTocExpanded.value.toString());
+  // 仅在非并排模式下保存到 localStorage
+  if (props.viewMode !== 'split') {
+    localStorage.setItem(STORAGE_KEY, isTocExpanded.value.toString());
+  }
 }
 
 // 文档切换事件
@@ -127,10 +153,12 @@ marked.setOptions({
 });
 
 // 提取标题生成目录
+let headingIndex = 0;
 function extractToc(content) {
   const headings = [];
   const lines = content.split('\n');
   let inCodeBlock = false;
+  headingIndex = 0;
 
   for (const line of lines) {
     // 跳过代码块内的内容
@@ -145,9 +173,7 @@ function extractToc(content) {
     if (match) {
       const level = match[1].length;
       const text = match[2].trim();
-      const id = text.toLowerCase()
-        .replace(/[^\w\s-]/g, '')
-        .replace(/\s+/g, '-');
+      const id = `heading-${headingIndex++}`;
       headings.push({ level, text, id });
     }
   }
@@ -157,19 +183,10 @@ function extractToc(content) {
 
 // 为标题添加 id（支持 h1-h4）
 function addHeadingIds(html) {
-  let idCounter = {};
+  let idx = 0;
   return html.replace(/<h([1-4])>([^<]+)<\/h[1-4]>/g, (match, level, text) => {
-    let baseId = text.toLowerCase()
-      .replace(/[^\w\s-]/g, '')
-      .replace(/\s+/g, '-');
-    // 处理重复 id
-    if (idCounter[baseId]) {
-      idCounter[baseId]++;
-      baseId = `${baseId}-${idCounter[baseId]}`;
-    } else {
-      idCounter[baseId] = 1;
-    }
-    return `<h${level} id="${baseId}">${text}</h${level}>`;
+    const id = `heading-${idx++}`;
+    return `<h${level} id="${id}">${text}</h${level}>`;
   });
 }
 
@@ -180,9 +197,24 @@ const renderedContent = computed(() => {
 
 // 滚动到指定标题
 function scrollToHeading(id) {
-  const element = document.getElementById(id);
+  // 使用 contentRef 查找元素，确保在正确的容器内
+  const element = contentRef.value?.querySelector(`#${id}`) || document.getElementById(id);
   if (element) {
-    element.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    // 找到滚动容器（doc-panel）
+    const scrollContainer = contentRef.value?.closest('.doc-panel') || document.querySelector('.doc-panel');
+    if (scrollContainer) {
+      // 计算元素相对于滚动容器的位置
+      const containerRect = scrollContainer.getBoundingClientRect();
+      const elementRect = element.getBoundingClientRect();
+      const scrollTop = scrollContainer.scrollTop + elementRect.top - containerRect.top - 20;
+      scrollContainer.scrollTo({ top: scrollTop, behavior: 'smooth' });
+    } else {
+      element.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+    // 并排模式下点击目录项后自动关闭目录
+    if (isSplitMode.value) {
+      isTocExpanded.value = false;
+    }
   }
 }
 
@@ -236,7 +268,7 @@ watch(() => props.content, async () => {
 }
 
 .toc-sidebar {
-  width: 220px;
+  width: 280px;
   flex-shrink: 0;
   position: sticky;
   top: 20px;
@@ -249,11 +281,25 @@ watch(() => props.content, async () => {
   margin-right: 0;
 }
 
+/* 目录浮窗模式（并排查看时使用） */
+.toc-sidebar.floating {
+  position: fixed;
+  left: 20px;
+  top: 100px;
+  z-index: 200;
+  background: white;
+  border-radius: 12px;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15);
+  max-height: calc(100vh - 140px);
+  padding: 16px;
+  margin-right: 0;
+}
+
 /* 目录收起时的隐藏状态 */
 .toc-sidebar[v-show="false"] {
   opacity: 0;
   transform: translateX(-20px);
-  margin-right: -220px;
+  pointer-events: none;
 }
 
 /* 文档切换器样式 */
@@ -401,6 +447,17 @@ watch(() => props.content, async () => {
   color: white;
   box-shadow: 0 4px 12px rgba(79, 70, 229, 0.3);
   transform: scale(1.05);
+}
+
+/* 遮罩层（浮窗模式下） */
+.toc-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.2);
+  z-index: 150;
 }
 
 .markdown-viewer {

@@ -5,7 +5,8 @@
       "Bash(powershell -Command \"$content = ''@echo off:*)",
       "Bash(node fix-encoding.js)",
       "Bash(node:*)",
-      "Bash(npm list:*)"
+      "Bash(npm list:*)",
+      "Bash(npm run:*)"
     ]
   }
 }

@@ -65,6 +65,7 @@
             :content="currentDoc.content"
             :doc-list="request?.docList || []"
             v-model="currentDocIndex"
+            :view-mode="viewMode"
           />
           <el-empty v-else description="暂无文档" />
         </div>
@@ -336,6 +337,7 @@ function goBack() {
 .doc-panel {
   background: #f0f0f0;
   padding: 20px;
+  position: relative;
 }
 
 .panel-content {

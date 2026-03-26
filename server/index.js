@@ -2,6 +2,7 @@ import express from 'express';
 import cors from 'cors';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { networkInterfaces } from 'os';
 import requestRoutes from './routes/requests.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -23,6 +24,22 @@ if (process.env.NODE_ENV === 'production') {
   });
 }
 
+// 获取局域网 IP 地址
+function getLocalIP() {
+  const nets = networkInterfaces();
+  for (const name of Object.keys(nets)) {
+    for (const net of nets[name]) {
+      if (net.family === 'IPv4' && !net.internal) {
+        return net.address;
+      }
+    }
+  }
+  return '127.0.0.1';
+}
+
 app.listen(PORT, '0.0.0.0', () => {
-  console.log(`服务运行在 http://0.0.0.0:${PORT}`);
+  const localIP = getLocalIP();
+  console.log(`Server running at:`);
+  console.log(`  Local:   http://localhost:${PORT}`);
+  console.log(`  Network: http://${localIP}:${PORT}`);
 });
