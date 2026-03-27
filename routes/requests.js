@@ -5,43 +5,43 @@ import { scanRequests, getRequestDetail, getPrototypeFilePath } from '../service
 
 const router = express.Router();
 
-// GET /api/requests - 获取所有需求列表
+// GET /api/requests - 获取所有项目和需求列表
 router.get('/', async (req, res) => {
   try {
-    const requests = await scanRequests();
-    res.json(requests);
+    const result = await scanRequests();
+    res.json(result);
   } catch (error) {
     res.status(500).json({ error: error.message });
   }
 });
 
-// GET /api/requests/:id - 获取单个需求详情
-router.get('/:id', async (req, res) => {
+// GET /api/requests/prototype/* - 获取原型文件（必须放在 /* 之前）
+router.get('/prototype/*', async (req, res) => {
   try {
-    const id = decodeURIComponent(req.params.id);
-    const detail = await getRequestDetail(id);
-    res.json(detail);
-  } catch (error) {
-    res.status(404).json({ error: error.message });
-  }
-});
+    const fullPath = decodeURIComponent(req.params[0]);
 
-// GET /api/prototype/:id/* - 获取原型文件
-router.get('/prototype/:id/*', async (req, res) => {
-  try {
-    const filePath = decodeURIComponent(req.params[0] || 'index.html');
-    const id = decodeURIComponent(req.params.id);
-    const fullPath = getPrototypeFilePath(id, filePath);
+    // 路径格式: P-项目/S-需求/原型/文件.html 或 S-需求/原型/文件.html
+    // 找到 /原型/ 的位置来分割
+    const prototypeIndex = fullPath.indexOf('/原型/');
+    if (prototypeIndex === -1) {
+      return res.status(400).json({ error: '无效的原型路径' });
+    }
+
+    const requestId = fullPath.substring(0, prototypeIndex);
+    const filePath = fullPath.substring(prototypeIndex);
+
+    const resolvedFullPath = getPrototypeFilePath(requestId, filePath);
 
     // 安全检查：确保路径在原型文件夹内
-    const resolvedPath = path.resolve(fullPath);
-    const prototypeBase = path.resolve(process.cwd(), 'data', id, '原型');
+    const resolvedPath = path.resolve(resolvedFullPath);
+    const parts = requestId.split('/');
+    const prototypeBase = path.resolve(process.cwd(), 'data', ...parts, '原型');
 
     if (!resolvedPath.startsWith(prototypeBase)) {
       return res.status(403).json({ error: '禁止访问' });
     }
 
-    const content = await fs.readFile(fullPath);
+    const content = await fs.readFile(resolvedFullPath);
 
     // 根据文件扩展名设置 Content-Type
     const ext = path.extname(filePath).toLowerCase();
@@ -61,6 +61,18 @@ router.get('/prototype/:id/*', async (req, res) => {
     res.send(content);
   } catch (error) {
     res.status(404).json({ error: '文件不存在' });
+  }
+});
+
+// GET /api/requests/* - 获取单个需求详情（支持 P-xxx/S-xxx 格式）
+router.get('/*', async (req, res) => {
+  try {
+    // 使用 * 通配符捕获整个路径
+    const id = decodeURIComponent(req.params[0]);
+    const detail = await getRequestDetail(id);
+    res.json(detail);
+  } catch (error) {
+    res.status(404).json({ error: error.message });
   }
 });
 

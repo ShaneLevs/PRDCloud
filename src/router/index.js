@@ -9,7 +9,8 @@ const routes = [
     component: Home
   },
   {
-    path: '/view/:id',
+    // 使用正则匹配任意路径，支持 P-xxx/S-xxx 格式
+    path: '/view/:path(.*)',
     name: 'Detail',
     component: Detail
   }

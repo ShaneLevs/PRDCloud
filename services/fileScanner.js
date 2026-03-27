@@ -4,72 +4,166 @@ import path from 'path';
 const DATA_DIR = path.resolve(process.cwd(), 'data');
 
 /**
- * 扫描所有需求文件夹
+ * 判断是否是项目文件夹（P- 开头）
+ */
+function isProjectFolder(name) {
+  return name.startsWith('P-');
+}
+
+/**
+ * 判断是否是需求文件夹（S- 开头）
+ */
+function isRequirementFolder(name) {
+  return name.startsWith('S-');
+}
+
+/**
+ * 获取单个需求的元数据
+ */
+async function getRequirementMeta(folderPath, folderName, parentPath = '') {
+  const stats = await fs.stat(folderPath);
+
+  // 检查是否有 markdown 文件
+  const files = await fs.readdir(folderPath);
+  const mdFiles = files.filter(f => f.endsWith('.md'));
+  // 排序：包含"需求文档"的排在前面
+  mdFiles.sort((a, b) => {
+    const aHasXuqiu = a.includes('需求文档');
+    const bHasXuqiu = b.includes('需求文档');
+    if (aHasXuqiu && !bHasXuqiu) return -1;
+    if (!aHasXuqiu && bHasXuqiu) return 1;
+    return a.localeCompare(b);
+  });
+
+  // 检查是否有原型文件夹
+  const prototypePath = path.join(folderPath, '原型');
+  let hasPrototype = false;
+  let prototypeCount = 0;
+  try {
+    const prototypeStat = await fs.stat(prototypePath);
+    hasPrototype = prototypeStat.isDirectory();
+
+    if (hasPrototype) {
+      const prototypeFilesList = await fs.readdir(prototypePath);
+      prototypeCount = prototypeFilesList.filter(f => f.endsWith('.html')).length;
+    }
+  } catch {
+    hasPrototype = false;
+    prototypeCount = 0;
+  }
+
+  const id = parentPath ? `${parentPath}/${folderName}` : folderName;
+
+  return {
+    id,
+    name: folderName,
+    type: 'requirement',
+    hasDoc: mdFiles.length > 0,
+    hasPrototype,
+    prototypeCount,
+    updateTime: stats.mtime,
+    docList: mdFiles
+  };
+}
+
+/**
+ * 扫描所有项目和需求
  */
 export async function scanRequests() {
   try {
     const entries = await fs.readdir(DATA_DIR, { withFileTypes: true });
     const folders = entries.filter(e => e.isDirectory() && !e.name.startsWith('.'));
 
-    const requests = await Promise.all(
-      folders.map(async (folder) => {
-        const folderPath = path.join(DATA_DIR, folder.name);
-        const stats = await fs.stat(folderPath);
+    const results = [];
+    let totalRequirements = 0;
 
-        // 检查是否有 markdown 文件
-        const files = await fs.readdir(folderPath);
-        const mdFiles = files.filter(f => f.endsWith('.md'));
-        // 排序：包含"需求文档"的排在前面
-        mdFiles.sort((a, b) => {
-          const aHasXuqiu = a.includes('需求文档');
-          const bHasXuqiu = b.includes('需求文档');
-          if (aHasXuqiu && !bHasXuqiu) return -1;
-          if (!aHasXuqiu && bHasXuqiu) return 1;
-          return a.localeCompare(b);
-        });
+    for (const folder of folders) {
+      const folderPath = path.join(DATA_DIR, folder.name);
 
-        // 检查是否有原型文件夹
-        const prototypePath = path.join(folderPath, '原型');
-        let hasPrototype = false;
-        let prototypeCount = 0;
-        try {
-          const prototypeStat = await fs.stat(prototypePath);
-          hasPrototype = prototypeStat.isDirectory();
-
-          if (hasPrototype) {
-            const prototypeFilesList = await fs.readdir(prototypePath);
-            prototypeCount = prototypeFilesList.filter(f => f.endsWith('.html')).length;
-          }
-        } catch {
-          hasPrototype = false;
-          prototypeCount = 0;
+      if (isProjectFolder(folder.name)) {
+        // 项目文件夹：扫描内部的 S- 需求
+        const projectResult = await scanProject(folder.name, folderPath);
+        if (projectResult.requirements.length > 0) {
+          results.push(projectResult);
+          totalRequirements += projectResult.requirements.length;
         }
-
-        return {
-          id: folder.name,
-          name: folder.name,
-          hasDoc: mdFiles.length > 0,
-          hasPrototype,
-          prototypeCount,
-          updateTime: stats.mtime,
-          docList: mdFiles
-        };
-      })
-    );
+      } else if (isRequirementFolder(folder.name)) {
+        // 独立需求文件夹
+        const reqMeta = await getRequirementMeta(folderPath, folder.name);
+        results.push(reqMeta);
+        totalRequirements++;
+      }
+      // 其他文件夹忽略
+    }
 
     // 按更新时间倒序
-    return requests.sort((a, b) => new Date(b.updateTime) - new Date(a.updateTime));
+    results.sort((a, b) => new Date(b.updateTime) - new Date(a.updateTime));
+
+    return {
+      items: results,
+      projectCount: results.filter(r => r.type === 'project').length,
+      requirementCount: totalRequirements
+    };
   } catch (error) {
     console.error('扫描需求失败:', error);
-    return [];
+    return { items: [], projectCount: 0, requirementCount: 0 };
   }
+}
+
+/**
+ * 扫描项目文件夹
+ */
+async function scanProject(projectName, projectPath) {
+  const stats = await fs.stat(projectPath);
+  const entries = await fs.readdir(projectPath, { withFileTypes: true });
+  const reqFolders = entries.filter(e => e.isDirectory() && isRequirementFolder(e.name));
+
+  const requirements = [];
+  let latestTime = stats.mtime;
+
+  for (const reqFolder of reqFolders) {
+    const reqPath = path.join(projectPath, reqFolder.name);
+    try {
+      const reqMeta = await getRequirementMeta(reqPath, reqFolder.name, projectName);
+      requirements.push(reqMeta);
+
+      // 更新项目的最新时间
+      if (new Date(reqMeta.updateTime) > new Date(latestTime)) {
+        latestTime = reqMeta.updateTime;
+      }
+    } catch (err) {
+      console.error(`扫描需求 ${reqFolder.name} 失败:`, err);
+    }
+  }
+
+  // 按更新时间倒序
+  requirements.sort((a, b) => new Date(b.updateTime) - new Date(a.updateTime));
+
+  return {
+    id: projectName,
+    name: projectName,
+    type: 'project',
+    requirementCount: requirements.length,
+    requirements,
+    updateTime: latestTime
+  };
 }
 
 /**
  * 获取单个需求详情
  */
 export async function getRequestDetail(id) {
-  const folderPath = path.join(DATA_DIR, id);
+  // id 可能是 "S-独立需求" 或 "P-项目/S-需求"
+  const parts = id.split('/');
+  let folderPath;
+
+  if (parts.length === 1) {
+    // 独立需求
+    folderPath = path.join(DATA_DIR, parts[0]);
+  } else {
+    // 项目内的需求
+    folderPath = path.join(DATA_DIR, ...parts);
+  }
 
   try {
     const files = await fs.readdir(folderPath);
@@ -121,9 +215,14 @@ export async function getRequestDetail(id) {
       hasPrototype = false;
     }
 
+    // 解析名称
+    const name = parts[parts.length - 1];
+    const projectName = parts.length > 1 ? parts[0] : null;
+
     return {
       id,
-      name: id,
+      name,
+      projectName,
       docList,
       prototypeFiles,
       hasPrototype
@@ -137,11 +236,16 @@ export async function getRequestDetail(id) {
  * 获取原型文件路径
  */
 export function getPrototypeFilePath(requestId, filePath) {
-  // 移除前导斜杠和 "/原型/" 前缀（因为后面会再次加入原型目录）
+  // requestId 可能是 "S-独立需求" 或 "P-项目/S-需求"
+  const parts = requestId.split('/');
+
+  // 移除前导斜杠和 "/原型/" 前缀
   const normalizedPath = filePath
     .replace(/^\//, '')
     .replace(/^原型[/\\]/, '')
     .split('/')
     .join(path.sep);
-  return path.join(DATA_DIR, requestId, '原型', normalizedPath);
+
+  // 构建完整路径
+  return path.join(DATA_DIR, ...parts, '原型', normalizedPath);
 }

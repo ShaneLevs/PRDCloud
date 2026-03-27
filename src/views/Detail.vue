@@ -11,7 +11,12 @@
         >
           返回
         </el-button>
-        <h1 class="title">{{ request?.name }}</h1>
+        <!-- 面包屑导航 -->
+        <div class="breadcrumb">
+          <span v-if="request?.projectName" class="breadcrumb-item project">{{ stripPrefix(request.projectName) }}</span>
+          <span v-if="request?.projectName" class="breadcrumb-separator">/</span>
+          <span class="breadcrumb-item">{{ stripPrefix(request?.name) }}</span>
+        </div>
       </div>
 
       <!-- Tab 切换 -->
@@ -122,6 +127,15 @@ import { getRequestDetail } from '../api/requests.js';
 import MarkdownViewer from '../components/MarkdownViewer.vue';
 import PrototypeViewer from '../components/PrototypeViewer.vue';
 
+// 去掉 P- 和 S- 前缀
+function stripPrefix(name) {
+  if (!name) return name;
+  if (name.startsWith('P-') || name.startsWith('S-')) {
+    return name.substring(2);
+  }
+  return name;
+}
+
 const route = useRoute();
 const router = useRouter();
 
@@ -151,7 +165,8 @@ const currentPrototypeName = computed(() => {
 
 const prototypeUrl = computed(() => {
   if (!currentPrototypePath.value) return '';
-  return `/api/requests/prototype/${route.params.id}${currentPrototypePath.value}`;
+  // 路径格式: /api/requests/prototype/P-项目/S-需求/原型/文件.html
+  return `/api/requests/prototype/${route.params.path}${currentPrototypePath.value}`;
 });
 
 function handlePrototypeChange(path) {
@@ -194,7 +209,9 @@ function startResize(e) {
 
 onMounted(async () => {
   try {
-    request.value = await getRequestDetail(route.params.id);
+    // 路由参数可能是 "S-独立需求" 或 "P-项目/S-需求"
+    const id = route.params.path;
+    request.value = await getRequestDetail(id);
 
     // 设置默认原型文件（第一个HTML文件）
     if (request.value?.prototypeFiles?.length > 0) {
@@ -256,13 +273,35 @@ function goBack() {
   min-width: 0;
 }
 
-.title {
-  font-size: 18px;
+.back-btn {
+  flex-shrink: 0;
+}
+
+/* 面包屑样式 */
+.breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow: hidden;
+}
+
+.breadcrumb-item {
+  font-size: 16px;
   font-weight: 600;
   color: #1a1a1a;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.breadcrumb-item.project {
+  color: #666;
+  font-weight: 400;
+}
+
+.breadcrumb-separator {
+  color: #ccc;
+  font-size: 14px;
 }
 
 .header-center {

@@ -7,7 +7,9 @@ export async function getRequests() {
 }
 
 export async function getRequestDetail(id) {
-  const res = await fetch(`${API_BASE}/requests/${id}`);
+  // 编码路径中的斜杠
+  const encodedId = id.split('/').map(encodeURIComponent).join('/');
+  const res = await fetch(`${API_BASE}/requests/${encodedId}`);
   if (!res.ok) throw new Error('获取需求详情失败');
   return res.json();
 }
