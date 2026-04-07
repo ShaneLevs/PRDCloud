@@ -6,7 +6,8 @@
       "Bash(node fix-encoding.js)",
       "Bash(node:*)",
       "Bash(npm list:*)",
-      "Bash(npm run:*)"
+      "Bash(npm run:*)",
+      "Bash(./build.bat)"
     ]
   }
 }

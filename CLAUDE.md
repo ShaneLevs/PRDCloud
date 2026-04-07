@@ -11,75 +11,80 @@ PRD Cloud 是一个内部文档和原型共享服务。它扫描 `data/` 目录�
 **技术栈：** Node.js + Express + Vue 3 + Vite + Element Plus
 
 **项目结构：**
-- `data/` - 用户内容（包含 `.md` 文件和/或 `原型/` 子文件夹的文件夹）
+- `data/` - 用户内容（项目和需求文件夹）
 - `src/` - Vue 3 前端源码
 - `routes/` - Express 路由
 - `services/` - Express 服务（文件扫描器）
 - `dist/` - 构建输出
 
 **核心组件：**
+- `src/views/Home.vue` - 首页，展示项目/需求列表、快捷方式、项目弹窗
+- `src/views/Detail.vue` - 详情页，可拖曳分隔线的分栏布局
 - `src/components/MarkdownViewer.vue` - 渲染 Markdown，支持 Mermaid 图表
 - `src/components/PrototypeViewer.vue` - 在 iframe 中嵌入 HTML 原型
-- `src/views/Detail.vue` - 可拖曳分隔线的分栏布局
-- `services/fileScanner.js` - 读取 `data/` 目录并返回文件夹元数据
+- `services/fileScanner.js` - 扫描 `data/` 目录，识别两层结构
 
 ## 开发命令
 
 ```bash
-# 安装依赖
-npm install
-
-# 开发（同时运行前端和后端）
-npm run dev                    # 前端在 :5173，后端在 :3456
-
-# 生产构建
-npm run build                  # 构建到 dist/
-npm run lan                    # 构建 + 启动生产服务器（支持局域网访问）
+npm install          # 安装依赖
+npm run dev          # 开发模式（前端 :5173，后端 :3456）
+npm run build        # 构建到 dist/
+npm run lan          # 构建 + 启动生产服务器（支持局域网访问）
 ```
 
-**Windows 启动器：**
-- 双击 `start.bat` 自动构建（如需要）并启动生产服务器
-- 访问地址 `http://localhost:3456` 或局域网 IP
+**Windows 启动器：** 双击 `start.bat`
 
-## 数据结构
+## 数据结构（两层文件夹结构）
 
-`data/` 中的每个文件夹代表一个项目：
+系统只识别特定前缀的文件夹，其他文件夹会被忽略：
 
 ```
 data/
-├── Project-A/
-│   ├── 需求文档.md           # Markdown 文件显示在文档标签页中
-│   ├── 设计说明.md
-│   └── 原型/                # "原型" 文件夹存放 HTML 原型
-│       ├── index.html
-│       └── 流程图.html
-└── Project-B/
-    └── ...
+├── P-项目名称/                    # P- 前缀 = 项目
+│   ├── S-需求A/                   # S- 前缀 = 需求
+│   │   ├── 需求文档.md
+│   │   └── 原型/
+│   │       └── index.html
+│   └── S-需求B/
+│       └── 设计说明.md
+├── P-另一个项目/
+│   └── S-需求C/
+└── S-独立需求/                    # S- 需求也可独立存在于根目录
+    └── 需求文档.md
 ```
 
-**API 端点：**
-- `GET /api/requests` - 列出所有项目及其元数据
-- `GET /api/requests/:id` - 获取项目详情（文档内容 + 原型列表）
-- `GET /api/requests/prototype/:id/*` - 提供原型静态文件
+**识别规则：**
+- `P-xxx` 文件夹 = 项目（可包含多个 S-xxx 需求）
+- `S-xxx` 文件夹 = 需求（可独立存在或位于项目内）
+- 非 P-/S- 前缀的文件夹会被忽略
+- 显示名称时会去除 P-/S- 前缀
 
-## 重要实现细节
+**ID 格式：**
+- 独立需求：`S-需求名称`
+- 项目内需求：`P-项目名称/S-需求名称`（使用斜杠分隔）
 
-**Mermaid 渲染：** 在 `src/components/MarkdownViewer.vue` 中，Mermaid 图表通过查找带有 `language-mermaid` 类的代码块并调用 `mermaid.render()` 在客户端渲染。
+## API 端点
 
-**原型路径：** 路径中的中文字符通过 `routes/requests.js` 中的 `decodeURIComponent()` 处理。
+```
+GET /api/requests                        # 列出所有项目和需求
+GET /api/requests/:id                    # 获取需求详情（id 可包含斜杠）
+GET /api/requests/prototype/:id/*        # 提供原型静态文件
+```
 
-**分栏视图：** `src/views/Detail.vue` 中的可拖曳分隔线在拖动期间使用 document body 上的鼠标事件监听器，并使用遮罩层防止 iframe 捕获事件。
+**重要：** 在 `routes/requests.js` 中，`/prototype/*` 路由必须定义在 `/*` 之前，否则通配符路由会先匹配。
 
-**文件监听：** 在开发环境中，前端使用 Vite HMR，后端使用 nodemon 自动重启。数据更改需要刷新页面。
+## 关键实现细节
 
-**局域网访问：** 服务器绑定到 `0.0.0.0`（在 `server.js` 中设置）。
+**路径编码：**
+- 路由使用正则匹配含斜杠路径：`path: '/view/:path(.*)'`
+- API 调用时需分段编码：`id.split('/').map(encodeURIComponent).join('/')`
+- 服务端使用 `decodeURIComponent()` 解码
 
-## 常见任务
+**项目卡片交互：**
+- 项目卡片点击后打开弹窗显示内部需求列表
+- 收藏功能作为"快捷方式"：收藏的项目/需求同时出现在顶部快捷方式和主列表中
 
-**添加新项目：** 在 `data/` 中创建文件夹并添加文件。无需代码更改。
+**Mermaid 渲染：** 在 `MarkdownViewer.vue` 中查找 `language-mermaid` 代码块并调用 `mermaid.render()`。
 
-**修改 API 响应：** 编辑 `services/fileScanner.js`（扫描器）或 `routes/requests.js`（端点）。
-
-**添加组件：** 在 `src/components/` 中创建，导入并在视图中使用。
-
-**样式：** 使用 Element Plus + 作用域 CSS。全局样式在组件 `<style>` 代码块中定义。
+**分栏视图：** `Detail.vue` 中拖动分隔线时使用 body 级别的鼠标事件监听器和遮罩层防止 iframe 捕获事件。

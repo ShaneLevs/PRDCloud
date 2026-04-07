@@ -53,6 +53,14 @@
 
       <!-- 右侧占位，保持布局平衡 -->
       <div class="header-right">
+        <el-button
+          :icon="Share"
+          text
+          @click="handleShare"
+          class="share-btn"
+        >
+          分享
+        </el-button>
       </div>
     </header>
 
@@ -122,7 +130,8 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { ArrowLeft, ArrowDown, Document, Monitor, Grid } from '@element-plus/icons-vue';
+import { ArrowLeft, ArrowDown, Document, Monitor, Grid, Share } from '@element-plus/icons-vue';
+import { ElMessage } from 'element-plus';
 import { getRequestDetail } from '../api/requests.js';
 import MarkdownViewer from '../components/MarkdownViewer.vue';
 import PrototypeViewer from '../components/PrototypeViewer.vue';
@@ -144,6 +153,10 @@ const loading = ref(true);
 const viewMode = ref('split'); // 'doc' | 'prototype' | 'split'
 const currentDocIndex = ref(0);
 const currentPrototypePath = ref('');
+
+const isAdmin = computed(() => {
+  return new URLSearchParams(window.location.search).get('admin') === '1';
+});
 
 // 拖动调整宽度相关
 const contentRef = ref(null);
@@ -243,7 +256,42 @@ onMounted(async () => {
 });
 
 function goBack() {
-  router.push('/');
+  let path = '/';
+  if (isAdmin.value) {
+    path += '?admin=1';
+  }
+  router.push(path);
+}
+
+function handleShare() {
+  const url = window.location.origin + window.location.pathname;
+
+  // 尝试使用 clipboard API（需要 HTTPS 或 localhost）
+  if (navigator.clipboard) {
+    navigator.clipboard.writeText(url).then(() => {
+      ElMessage.success('链接已复制');
+    }).catch(() => {
+      fallbackCopy(url);
+    });
+  } else {
+    fallbackCopy(url);
+  }
+}
+
+function fallbackCopy(text) {
+  const textarea = document.createElement('textarea');
+  textarea.value = text;
+  textarea.style.position = 'fixed';
+  textarea.style.left = '-9999px';
+  document.body.appendChild(textarea);
+  textarea.select();
+  try {
+    document.execCommand('copy');
+    ElMessage.success('链接已复制');
+  } catch (e) {
+    ElMessage.error('复制失败');
+  }
+  document.body.removeChild(textarea);
 }
 </script>
 
@@ -313,6 +361,10 @@ function goBack() {
   display: flex;
   justify-content: flex-end;
   min-width: 0;
+}
+
+.share-btn {
+  flex-shrink: 0;
 }
 
 /* Tab 样式 */

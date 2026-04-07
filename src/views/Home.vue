@@ -159,6 +159,10 @@ const loading = ref(true);
 const projectDialogVisible = ref(false);
 const currentProject = ref(null);
 
+const isAdmin = computed(() => {
+  return new URLSearchParams(window.location.search).get('admin') === '1';
+});
+
 // 去掉 P- 和 S- 前缀
 function stripPrefix(name) {
   if (!name) return name;
@@ -212,10 +216,15 @@ function openProjectDialog(project) {
 }
 
 function goToDetail(id) {
-  router.push(`/view/${id}`);
+  let path = `/view/${id}`;
+  if (isAdmin.value) {
+    path += '?admin=1';
+  }
+  router.push(path);
 }
 
 async function handleToggleStar(name) {
+  if (!isAdmin.value) return;
   try {
     const result = await toggleStar(name);
     if (result.starred) {
