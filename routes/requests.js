@@ -1,7 +1,18 @@
 import express from 'express';
 import fs from 'fs/promises';
+import fsStat from 'fs';  // 用于 statSync
 import path from 'path';
+import archiver from 'archiver';
 import { scanRequests, getRequestDetail, getPrototypeFilePath } from '../services/fileScanner.js';
+
+// 去除 P- 和 S- 前缀
+function stripPrefix(name) {
+  if (!name) return name;
+  if (name.startsWith('P-') || name.startsWith('S-')) {
+    return name.substring(2);
+  }
+  return name;
+}
 
 const router = express.Router();
 
@@ -61,6 +72,57 @@ router.get('/prototype/*', async (req, res) => {
     res.send(content);
   } catch (error) {
     res.status(404).json({ error: '文件不存在' });
+  }
+});
+
+// GET /api/requests/download/:id - 下载需求为 zip
+router.get('/download/*', async (req, res) => {
+  try {
+    const id = decodeURIComponent(req.params[0]);
+    const parts = id.split('/');
+    let folderPath;
+
+    if (parts.length === 1) {
+      // 独立需求
+      folderPath = path.join(process.cwd(), 'data', parts[0]);
+    } else {
+      // 项目内的需求
+      folderPath = path.join(process.cwd(), 'data', ...parts);
+    }
+
+    // 检查文件夹是否存在
+    const stat = await fs.stat(folderPath);
+    if (!stat.isDirectory()) {
+      return res.status(404).json({ error: '需求不存在' });
+    }
+
+    // 设置响应头
+    const displayName = stripPrefix(parts[parts.length - 1]);
+    res.setHeader('Content-Type', 'application/zip');
+    res.setHeader('Content-Disposition', `attachment; filename="${encodeURIComponent(displayName)}.zip"`);
+
+    // 创建 archiver 实例
+    const archive = archiver('zip', {
+      zlib: { level: 9 } // 最高压缩级别
+    });
+
+    // 处理错误
+    archive.on('error', (err) => {
+      console.error('打包失败:', err);
+      res.status(500).json({ error: '打包失败' });
+    });
+
+    // 将 archive 输出流连接到响应
+    archive.pipe(res);
+
+    // 递归添加文件夹内容，使用 displayName 作为根目录名
+    archive.directory(folderPath, displayName);
+
+    // 完成打包
+    archive.finalize();
+  } catch (error) {
+    console.error('下载失败:', error);
+    res.status(404).json({ error: error.message });
   }
 });
 
