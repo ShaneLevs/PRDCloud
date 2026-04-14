@@ -64,7 +64,20 @@
     ></div>
 
     <!-- 内容区域 -->
-    <div ref="contentRef" class="markdown-viewer" v-html="renderedContent"></div>
+    <div class="markdown-content-wrapper">
+      <!-- 复制按钮 -->
+      <div class="copy-btn-wrapper" v-if="content">
+        <el-tooltip content="复制 Markdown" placement="top">
+          <el-button
+            class="copy-btn"
+            :icon="copied ? CircleCheck : CopyDocument"
+            text
+            @click="handleCopy"
+          />
+        </el-tooltip>
+      </div>
+      <div ref="contentRef" class="markdown-viewer" v-html="renderedContent"></div>
+    </div>
   </div>
 </template>
 
@@ -72,7 +85,8 @@
 import { ref, computed, watch, nextTick, onMounted } from 'vue';
 import { marked } from 'marked';
 import mermaid from 'mermaid';
-import { Fold, Expand } from '@element-plus/icons-vue';
+import { Fold, Expand, CopyDocument, CircleCheck } from '@element-plus/icons-vue';
+import { ElMessage } from 'element-plus';
 
 const props = defineProps({
   content: {
@@ -96,6 +110,39 @@ const props = defineProps({
 const emit = defineEmits(['update:modelValue', 'change']);
 
 const contentRef = ref(null);
+const copied = ref(false);
+
+// 复制 markdown 内容
+async function handleCopy() {
+  const text = props.content;
+  if (!text) return;
+
+  try {
+    if (navigator.clipboard) {
+      await navigator.clipboard.writeText(text);
+    } else {
+      // fallback for older browsers
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      textarea.style.position = 'fixed';
+      textarea.style.left = '-9999px';
+      document.body.appendChild(textarea);
+      textarea.select();
+      document.execCommand('copy');
+      document.body.removeChild(textarea);
+    }
+
+    copied.value = true;
+    ElMessage.success('已复制到剪贴板');
+
+    // 1秒后恢复图标
+    setTimeout(() => {
+      copied.value = false;
+    }, 1000);
+  } catch (e) {
+    ElMessage.error('复制失败');
+  }
+}
 const toc = ref([]);
 const isTocExpanded = ref(true);
 const STORAGE_KEY = 'markdown-viewer-toc-expanded';
@@ -619,5 +666,32 @@ watch(() => props.content, async () => {
   .toc-floating-btn {
     display: none;
   }
+}
+
+/* 内容容器 */
+.markdown-content-wrapper {
+  position: relative;
+  flex: 1;
+  min-height: 100%;
+}
+
+/* 复制按钮 */
+.copy-btn-wrapper {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  z-index: 10;
+}
+
+.copy-btn {
+  background: rgba(255, 255, 255, 0.8);
+  border-radius: 6px;
+  color: #666;
+  padding: 8px;
+}
+
+.copy-btn:hover {
+  background: rgba(255, 255, 255, 1);
+  color: #4f46e5;
 }
 </style>
