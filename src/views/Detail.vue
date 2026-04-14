@@ -54,6 +54,14 @@
       <!-- 右侧占位，保持布局平衡 -->
       <div class="header-right">
         <el-button
+          :icon="Download"
+          text
+          @click="handleDownload"
+          class="download-btn"
+        >
+          下载
+        </el-button>
+        <el-button
           :icon="Share"
           text
           @click="handleShare"
@@ -130,7 +138,7 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { ArrowLeft, ArrowDown, Document, Monitor, Grid, Share } from '@element-plus/icons-vue';
+import { ArrowLeft, ArrowDown, Document, Monitor, Grid, Share, Download } from '@element-plus/icons-vue';
 import { ElMessage } from 'element-plus';
 import { getRequestDetail } from '../api/requests.js';
 import MarkdownViewer from '../components/MarkdownViewer.vue';
@@ -293,6 +301,38 @@ function fallbackCopy(text) {
   }
   document.body.removeChild(textarea);
 }
+
+async function handleDownload() {
+  try {
+    const id = route.params.path;
+    const url = `/api/requests/download/${id.split('/').map(encodeURIComponent).join('/')}`;
+
+    const response = await fetch(url);
+    if (!response.ok) {
+      throw new Error('下载失败');
+    }
+
+    const blob = await response.blob();
+    const displayName = stripPrefix(request.value?.name || '需求');
+
+    // 创建下载链接
+    const downloadUrl = window.URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = downloadUrl;
+    a.download = `${displayName}.zip`;
+    document.body.appendChild(a);
+    a.click();
+
+    // 清理
+    document.body.removeChild(a);
+    window.URL.revokeObjectURL(downloadUrl);
+
+    ElMessage.success('下载成功');
+  } catch (error) {
+    console.error(error);
+    ElMessage.error('下载失败');
+  }
+}
 </script>
 
 <style scoped>
@@ -363,7 +403,8 @@ function fallbackCopy(text) {
   min-width: 0;
 }
 
-.share-btn {
+.share-btn,
+.download-btn {
   flex-shrink: 0;
 }
 
