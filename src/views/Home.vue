@@ -39,7 +39,10 @@
               @click="goToDetail(req.id)"
             >
               <div class="card-main">
-                <h3 class="name">{{ stripPrefix(req.name) }}</h3>
+                <h3 class="name">
+                  {{ stripPrefix(req.name) }}
+                  <span class="type-tag requirement">需求</span>
+                </h3>
                 <div class="card-bottom">
                   <div class="tags">
                     <span v-if="req.hasDoc" class="tag doc">文档 {{ req.docList.length }}</span>
@@ -68,7 +71,10 @@
                 @click="openProjectDialog(item)"
               >
                 <div class="card-main">
-                  <h3 class="name">{{ stripPrefix(item.name) }}</h3>
+                  <h3 class="name">
+                    {{ stripPrefix(item.name) }}
+                    <span class="type-tag project">项目</span>
+                  </h3>
                   <div class="card-bottom">
                     <span class="req-count">{{ item.requirementCount }} 个需求</span>
                     <el-icon class="expand-icon"><ArrowRight /></el-icon>
@@ -83,7 +89,10 @@
                 @click="goToDetail(item.id)"
               >
                 <div class="card-main">
-                  <h3 class="name">{{ stripPrefix(item.name) }}</h3>
+                  <h3 class="name">
+                    {{ stripPrefix(item.name) }}
+                    <span class="type-tag requirement">需求</span>
+                  </h3>
                   <div class="card-bottom">
                     <div class="tags">
                       <span v-if="item.hasDoc" class="tag doc">文档 {{ item.docList.length }}</span>
@@ -122,7 +131,10 @@
           @click="goToDetail(req.id)"
         >
           <div class="req-card-main">
-            <h4 class="req-name">{{ stripPrefix(req.name) }}</h4>
+            <h4 class="req-name">
+                {{ stripPrefix(req.name) }}
+                <span class="mini-tag requirement">需求</span>
+              </h4>
             <div class="req-meta">
               <div class="req-tags">
                 <span v-if="req.hasDoc" class="mini-tag doc">文档</span>
@@ -389,6 +401,27 @@ function formatRelativeTime(time) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.type-tag {
+  font-size: 12px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-weight: 500;
+  flex-shrink: 0;
+}
+
+.type-tag.project {
+  background: #fef3c7;
+  color: #d97706;
+}
+
+.type-tag.requirement {
+  background: #dbeafe;
+  color: #2563eb;
 }
 
 .card-bottom {
@@ -567,6 +600,11 @@ function formatRelativeTime(time) {
 .mini-tag.prototype {
   background: #d1fae5;
   color: #059669;
+}
+
+.mini-tag.requirement {
+  background: #dbeafe;
+  color: #2563eb;
 }
 
 /* 响应式 */
