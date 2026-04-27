@@ -136,7 +136,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue';
+import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ArrowLeft, ArrowDown, Document, Monitor, Grid, Share, Download } from '@element-plus/icons-vue';
 import { ElMessage } from 'element-plus';
@@ -159,6 +159,8 @@ const router = useRouter();
 const request = ref(null);
 const loading = ref(true);
 const viewMode = ref('split'); // 'doc' | 'prototype' | 'split'
+const isFullscreen = ref(false); // 全屏沉浸模式状态
+const showEscTip = ref(false);   // ESC 提示显示状态
 const currentDocIndex = ref(0);
 const currentPrototypePath = ref('');
 
@@ -192,6 +194,34 @@ const prototypeUrl = computed(() => {
 
 function handlePrototypeChange(path) {
   currentPrototypePath.value = path;
+}
+
+// 全屏模式 ESC 提示定时器
+let escTipTimeout = null;
+
+// 全屏模式切换
+function toggleFullscreen() {
+  isFullscreen.value = !isFullscreen.value;
+  if (isFullscreen.value) {
+    // 进入全屏时显示 ESC 提示
+    showEscTip.value = true;
+    // 清除已存在的定时器，防止快速切换导致的竞态条件
+    if (escTipTimeout) clearTimeout(escTipTimeout);
+    escTipTimeout = setTimeout(() => {
+      showEscTip.value = false;
+      escTipTimeout = null;
+    }, 2000);
+  }
+}
+
+// 退出全屏
+function exitFullscreen() {
+  isFullscreen.value = false;
+  showEscTip.value = false;
+  if (escTipTimeout) {
+    clearTimeout(escTipTimeout);
+    escTipTimeout = null;
+  }
 }
 
 // 开始拖动调整宽度
@@ -228,6 +258,13 @@ function startResize(e) {
   document.addEventListener('mouseup', onMouseUp);
 }
 
+// 切换 Tab 时自动退出全屏
+watch(viewMode, (newMode) => {
+  if (newMode !== 'prototype' && isFullscreen.value) {
+    exitFullscreen();
+  }
+});
+
 onMounted(async () => {
   try {
     // 路由参数可能是 "S-独立需求" 或 "P-项目/S-需求"
@@ -263,7 +300,19 @@ onMounted(async () => {
   }
 });
 
+onUnmounted(() => {
+  // 清理定时器，防止内存泄漏
+  if (escTipTimeout) {
+    clearTimeout(escTipTimeout);
+    escTipTimeout = null;
+  }
+});
+
 function goBack() {
+  // 返回首页时退出全屏
+  if (isFullscreen.value) {
+    exitFullscreen();
+  }
   let path = '/';
   if (isAdmin.value) {
     path += '?admin=1';
