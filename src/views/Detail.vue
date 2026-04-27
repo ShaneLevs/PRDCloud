@@ -112,6 +112,10 @@
               >
                 {{ file.name }}
               </button>
+              <!-- 全屏按钮 -->
+              <button class="proto-tab fullscreen-toggle" @click="toggleFullscreen" title="全屏预览">
+                ⛶
+              </button>
             </div>
           </div>
           <!-- 原型查看器 -->
@@ -123,28 +127,10 @@
               ESC 退出全屏
             </div>
 
-            <!-- 浮动工具栏 -->
-            <div v-if="request?.prototypeFiles?.length" class="floating-toolbar">
-              <!-- 全屏按钮 -->
-              <button class="toolbar-btn fullscreen-btn" @click="toggleFullscreen">
-                <span v-if="!isFullscreen">⛶ 全屏</span>
-                <span v-else>✕ 退出全屏</span>
-              </button>
-
-              <!-- 原型文件切换标签（全屏时显示，因为顶栏已隐藏） -->
-              <div v-if="isFullscreen && request.prototypeFiles.length > 1" class="file-tabs">
-                <button
-                  v-for="file in request.prototypeFiles"
-                  :key="file.path"
-                  class="file-tab"
-                  :class="{ active: currentPrototypePath === file.path }"
-                  @click="handlePrototypeChange(file.path)"
-                  :title="file.name"
-                >
-                  {{ file.name }}
-                </button>
-              </div>
-            </div>
+            <!-- 全屏时的退出按钮 -->
+            <button v-if="isFullscreen" class="fullscreen-exit-btn" @click="exitFullscreen">
+              ✕ 退出全屏
+            </button>
           </div>
         </div>
         <el-empty v-else-if="viewMode !== 'doc'" description="暂无原型" />
@@ -736,71 +722,35 @@ async function handleDownload() {
   100% { opacity: 0; }
 }
 
-/* 浮动工具栏 */
-.floating-toolbar {
+/* 全屏退出按钮 */
+.fullscreen-exit-btn {
   position: absolute;
   bottom: 16px;
   right: 16px;
   background: rgba(0, 0, 0, 0.7);
-  padding: 10px;
-  border-radius: 8px;
-  display: flex;
-  gap: 10px;
-  align-items: center;
-  z-index: 50;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
-}
-
-.toolbar-btn {
-  background: rgba(255, 255, 255, 0.2);
-  border: none;
   color: white;
-  padding: 8px 14px;
-  border-radius: 6px;
+  padding: 10px 16px;
+  border-radius: 8px;
   font-size: 13px;
   cursor: pointer;
-  transition: background 0.2s;
-  white-space: nowrap;
-}
-
-.toolbar-btn:hover {
-  background: rgba(255, 255, 255, 0.3);
-}
-
-.fullscreen-btn {
-  background: #4f46e5;
-}
-
-.fullscreen-btn:hover {
-  background: #4338ca;
-}
-
-/* 文件切换标签 */
-.file-tabs {
-  display: flex;
-  gap: 6px;
-}
-
-.file-tab {
-  background: rgba(255, 255, 255, 0.2);
   border: none;
-  color: white;
-  padding: 6px 12px;
-  border-radius: 4px;
-  font-size: 12px;
-  cursor: pointer;
+  z-index: 50;
   transition: background 0.2s;
-  white-space: nowrap;
-  max-width: 100px;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
-.file-tab:hover {
-  background: rgba(255, 255, 255, 0.3);
+.fullscreen-exit-btn:hover {
+  background: rgba(0, 0, 0, 0.85);
 }
 
-.file-tab.active {
+/* 原型选择栏中的全屏按钮 */
+.proto-tab.fullscreen-toggle {
   background: #4f46e5;
+  color: white;
+  font-size: 16px;
+  padding: 6px 12px;
+}
+
+.proto-tab.fullscreen-toggle:hover {
+  background: #4338ca;
 }
 </style>
