@@ -1,7 +1,7 @@
 <template>
   <div class="detail">
     <!-- 顶部导航 -->
-    <header class="header">
+    <header class="header" :class="{ 'fullscreen-hidden': isFullscreen }">
       <div class="header-left">
         <el-button
           :icon="ArrowLeft"
@@ -95,12 +95,12 @@
       <!-- 原型区域 -->
       <div
         class="prototype-panel"
-        :class="{ 'hidden': viewMode === 'doc' }"
+        :class="{ 'hidden': viewMode === 'doc', 'fullscreen': isFullscreen }"
         :style="{ width: viewMode === 'split' ? (100 - leftPanelWidth) + '%' : '100%' }"
       >
         <div v-if="request?.prototypeFiles?.length && viewMode !== 'doc'" class="prototype-wrapper">
           <!-- 原型文件选择器 -->
-          <div class="prototype-selector">
+          <div class="prototype-selector" :class="{ 'fullscreen-hidden': isFullscreen }">
             <div class="proto-tabs">
               <button
                 v-for="file in request.prototypeFiles"
@@ -115,8 +115,36 @@
             </div>
           </div>
           <!-- 原型查看器 -->
-          <div class="prototype-content">
+          <div class="prototype-content" :class="{ 'fullscreen': isFullscreen }">
             <PrototypeViewer :src="prototypeUrl" />
+
+            <!-- ESC 提示（全屏时短暂显示） -->
+            <div v-if="showEscTip" class="esc-tip">
+              ESC 退出全屏
+            </div>
+
+            <!-- 浮动工具栏 -->
+            <div v-if="request?.prototypeFiles?.length" class="floating-toolbar">
+              <!-- 全屏按钮 -->
+              <button class="toolbar-btn fullscreen-btn" @click="toggleFullscreen">
+                <span v-if="!isFullscreen">⛶ 全屏</span>
+                <span v-else>✕ 退出全屏</span>
+              </button>
+
+              <!-- 原型文件切换标签（非全屏时显示） -->
+              <div v-if="!isFullscreen && request.prototypeFiles.length > 1" class="file-tabs">
+                <button
+                  v-for="file in request.prototypeFiles"
+                  :key="file.path"
+                  class="file-tab"
+                  :class="{ active: currentPrototypePath === file.path }"
+                  @click="handlePrototypeChange(file.path)"
+                  :title="file.name"
+                >
+                  {{ file.name }}
+                </button>
+              </div>
+            </div>
           </div>
         </div>
         <el-empty v-else-if="viewMode !== 'doc'" description="暂无原型" />
