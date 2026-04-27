@@ -684,4 +684,123 @@ async function handleDownload() {
     padding: 8px 12px;
   }
 }
+
+/* 全屏模式：隐藏顶栏和选择栏 */
+.header.fullscreen-hidden {
+  display: none;
+}
+
+.prototype-selector.fullscreen-hidden {
+  display: none;
+}
+
+/* 全屏模式：原型面板占满视口 */
+.prototype-panel.fullscreen {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: 100%;
+  height: 100vh;
+  z-index: 100;
+}
+
+.prototype-panel.fullscreen .prototype-wrapper {
+  height: 100vh;
+}
+
+.prototype-panel.fullscreen .prototype-content {
+  height: 100%;
+}
+
+/* ESC 提示 */
+.esc-tip {
+  position: absolute;
+  top: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(79, 70, 229, 0.9);
+  color: white;
+  padding: 8px 16px;
+  border-radius: 6px;
+  font-size: 14px;
+  z-index: 110;
+  animation: fadeInOut 2s ease;
+}
+
+@keyframes fadeInOut {
+  0% { opacity: 0; }
+  10% { opacity: 1; }
+  80% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+/* 浮动工具栏 */
+.floating-toolbar {
+  position: absolute;
+  bottom: 16px;
+  right: 16px;
+  background: rgba(0, 0, 0, 0.7);
+  padding: 10px;
+  border-radius: 8px;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  z-index: 50;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+}
+
+.toolbar-btn {
+  background: rgba(255, 255, 255, 0.2);
+  border: none;
+  color: white;
+  padding: 8px 14px;
+  border-radius: 6px;
+  font-size: 13px;
+  cursor: pointer;
+  transition: background 0.2s;
+  white-space: nowrap;
+}
+
+.toolbar-btn:hover {
+  background: rgba(255, 255, 255, 0.3);
+}
+
+.fullscreen-btn {
+  background: #4f46e5;
+}
+
+.fullscreen-btn:hover {
+  background: #4338ca;
+}
+
+/* 文件切换标签 */
+.file-tabs {
+  display: flex;
+  gap: 6px;
+}
+
+.file-tab {
+  background: rgba(255, 255, 255, 0.2);
+  border: none;
+  color: white;
+  padding: 6px 12px;
+  border-radius: 4px;
+  font-size: 12px;
+  cursor: pointer;
+  transition: background 0.2s;
+  white-space: nowrap;
+  max-width: 100px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.file-tab:hover {
+  background: rgba(255, 255, 255, 0.3);
+}
+
+.file-tab.active {
+  background: #4f46e5;
+}
 </style>
