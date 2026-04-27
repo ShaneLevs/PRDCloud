@@ -126,11 +126,6 @@
             <div v-if="showEscTip" class="esc-tip">
               ESC 退出全屏
             </div>
-
-            <!-- 全屏时的退出按钮 -->
-            <button v-if="isFullscreen" class="fullscreen-exit-btn" @click="exitFullscreen">
-              ✕ 退出全屏
-            </button>
           </div>
         </div>
         <el-empty v-else-if="viewMode !== 'doc'" description="暂无原型" />
@@ -720,26 +715,6 @@ async function handleDownload() {
   10% { opacity: 1; }
   80% { opacity: 1; }
   100% { opacity: 0; }
-}
-
-/* 全屏退出按钮 */
-.fullscreen-exit-btn {
-  position: absolute;
-  bottom: 16px;
-  right: 16px;
-  background: rgba(0, 0, 0, 0.7);
-  color: white;
-  padding: 10px 16px;
-  border-radius: 8px;
-  font-size: 13px;
-  cursor: pointer;
-  border: none;
-  z-index: 50;
-  transition: background 0.2s;
-}
-
-.fullscreen-exit-btn:hover {
-  background: rgba(0, 0, 0, 0.85);
 }
 
 /* 原型选择栏中的全屏按钮 */
