@@ -131,8 +131,8 @@
                 <span v-else>✕ 退出全屏</span>
               </button>
 
-              <!-- 原型文件切换标签（非全屏时显示） -->
-              <div v-if="!isFullscreen && request.prototypeFiles.length > 1" class="file-tabs">
+              <!-- 原型文件切换标签（全屏时显示，因为顶栏已隐藏） -->
+              <div v-if="isFullscreen && request.prototypeFiles.length > 1" class="file-tabs">
                 <button
                   v-for="file in request.prototypeFiles"
                   :key="file.path"
