@@ -224,6 +224,13 @@ function exitFullscreen() {
   }
 }
 
+// 键盘事件处理
+function handleKeydown(e) {
+  if (e.key === 'Escape' && viewMode.value === 'prototype' && isFullscreen.value) {
+    exitFullscreen();
+  }
+}
+
 // 开始拖动调整宽度
 function startResize(e) {
   isResizing.value = true;
@@ -266,6 +273,9 @@ watch(viewMode, (newMode) => {
 });
 
 onMounted(async () => {
+  // 添加键盘事件监听
+  document.addEventListener('keydown', handleKeydown);
+
   try {
     // 路由参数可能是 "S-独立需求" 或 "P-项目/S-需求"
     const id = route.params.path;
@@ -301,6 +311,8 @@ onMounted(async () => {
 });
 
 onUnmounted(() => {
+  // 移除键盘事件监听
+  document.removeEventListener('keydown', handleKeydown);
   // 清理定时器，防止内存泄漏
   if (escTipTimeout) {
     clearTimeout(escTipTimeout);
