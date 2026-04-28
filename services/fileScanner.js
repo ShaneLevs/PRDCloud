@@ -208,8 +208,21 @@ export async function getRequestDetail(id) {
           path: `/原型/${filename}`
         }));
 
-        // 按文件名排序，确保顺序一致
-        prototypeFiles.sort((a, b) => a.name.localeCompare(b.name));
+        // 按文件名排序：index.html 固定第一，包含 index 的排前面，其他按字母排序
+        prototypeFiles.sort((a, b) => {
+          // 1. index.html 固定排第一
+          if (a.name === 'index.html') return -1;
+          if (b.name === 'index.html') return 1;
+
+          // 2. 包含 index 的排前面（多个时按字母排序）
+          const aHasIndex = a.name.includes('index');
+          const bHasIndex = b.name.includes('index');
+          if (aHasIndex && !bHasIndex) return -1;
+          if (!aHasIndex && bHasIndex) return 1;
+
+          // 3. 其他按名称排序
+          return a.name.localeCompare(b.name);
+        });
       }
     } catch {
       hasPrototype = false;
