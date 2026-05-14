@@ -3,7 +3,7 @@
     <!-- 简洁顶部栏 -->
     <header class="header">
       <div class="brand">
-        <el-icon :size="24"><Collection /></el-icon>
+        <CollectionIcon size="24px" />
         <span>PRD Cloud</span>
       </div>
       <div v-if="data.projectCount > 0" class="count">
@@ -14,12 +14,12 @@
     <main class="main">
       <!-- 加载中 -->
       <div v-if="loading" class="loading">
-        <div v-for="i in 8" :key="i" class="skeleton-card"></div>
+        <t-skeleton v-for="i in 8" :key="i" theme="paragraph" animation="gradient" class="skeleton-card" />
       </div>
 
       <!-- 空状态 -->
       <div v-else-if="data.items.length === 0" class="empty">
-        <el-icon :size="48"><FolderOpened /></el-icon>
+        <FolderOpenIcon size="48px" />
         <p>将 P- 或 S- 开头的文件夹放入 data/ 目录即可开始</p>
       </div>
 
@@ -28,7 +28,7 @@
         <!-- 已标星快捷入口 -->
         <div v-if="starredRequirements.length" class="section">
           <h2 class="section-title">
-            <el-icon class="star-icon"><StarFilled /></el-icon>
+            <StarFilledIcon class="star-icon" />
             快捷方式
           </h2>
           <div class="grid">
@@ -41,20 +41,20 @@
               <div class="card-main">
                 <h3 class="name">
                   {{ stripPrefix(req.name) }}
-                  <span class="type-tag requirement">需求</span>
+                  <t-tag theme="primary" variant="light" size="small">需求</t-tag>
                 </h3>
                 <div class="card-bottom">
                   <div class="tags">
-                    <span v-if="req.hasDoc" class="tag doc">文档 {{ req.docList.length }}</span>
-                    <span v-if="req.hasPrototype" class="tag prototype">原型 {{ req.prototypeCount || 0 }}</span>
+                    <t-tag v-if="req.hasDoc" theme="primary" variant="light" size="small">文档 {{ req.docList.length }}</t-tag>
+                    <t-tag v-if="req.hasPrototype" theme="success" variant="light" size="small">原型 {{ req.prototypeCount || 0 }}</t-tag>
                   </div>
                   <div class="card-actions">
                     <span class="time">{{ formatRelativeTime(req.updateTime) }}</span>
-                    <el-icon class="star starred" @click.stop="handleToggleStar(req.name)"><StarFilled /></el-icon>
+                    <StarFilledIcon class="star starred" @click.stop="handleToggleStar(req.name)" />
                   </div>
                 </div>
               </div>
-              <el-icon class="arrow"><ArrowRight /></el-icon>
+              <ChevronRightIcon class="arrow" />
             </div>
           </div>
         </div>
@@ -73,11 +73,11 @@
                 <div class="card-main">
                   <h3 class="name">
                     {{ stripPrefix(item.name) }}
-                    <span class="type-tag project">项目</span>
+                    <t-tag theme="warning" variant="light" size="small">项目</t-tag>
                   </h3>
                   <div class="card-bottom">
                     <span class="req-count">{{ item.requirementCount }} 个需求</span>
-                    <el-icon class="expand-icon"><ArrowRight /></el-icon>
+                    <ChevronRightIcon class="expand-icon" />
                   </div>
                 </div>
               </div>
@@ -91,24 +91,29 @@
                 <div class="card-main">
                   <h3 class="name">
                     {{ stripPrefix(item.name) }}
-                    <span class="type-tag requirement">需求</span>
+                    <t-tag theme="primary" variant="light" size="small">需求</t-tag>
                   </h3>
                   <div class="card-bottom">
                     <div class="tags">
-                      <span v-if="item.hasDoc" class="tag doc">文档 {{ item.docList.length }}</span>
-                      <span v-if="item.hasPrototype" class="tag prototype">原型 {{ item.prototypeCount || 0 }}</span>
+                      <t-tag v-if="item.hasDoc" theme="primary" variant="light" size="small">文档 {{ item.docList.length }}</t-tag>
+                      <t-tag v-if="item.hasPrototype" theme="success" variant="light" size="small">原型 {{ item.prototypeCount || 0 }}</t-tag>
                     </div>
                     <div class="card-actions">
                       <span class="time">{{ formatRelativeTime(item.updateTime) }}</span>
-                      <el-icon
-                        class="star"
-                        :class="{ starred: stars.includes(item.name) }"
+                      <StarFilledIcon
+                        v-if="stars.includes(item.name)"
+                        class="star starred"
                         @click.stop="handleToggleStar(item.name)"
-                      ><StarFilled v-if="stars.includes(item.name)" /><Star v-else /></el-icon>
+                      />
+                      <StarIcon
+                        v-else
+                        class="star"
+                        @click.stop="handleToggleStar(item.name)"
+                      />
                     </div>
                   </div>
                 </div>
-                <el-icon class="arrow"><ArrowRight /></el-icon>
+                <ChevronRightIcon class="arrow" />
               </div>
             </template>
           </div>
@@ -117,11 +122,12 @@
     </main>
 
     <!-- 项目需求弹窗 -->
-    <el-dialog
-      v-model="projectDialogVisible"
-      :title="stripPrefix(currentProject?.name)"
+    <t-dialog
+      v-model:visible="projectDialogVisible"
+      :header="stripPrefix(currentProject?.name)"
       width="800px"
       class="project-dialog"
+      :footer="false"
     >
       <div class="dialog-grid">
         <div
@@ -133,27 +139,32 @@
           <div class="req-card-main">
             <h4 class="req-name">
                 {{ stripPrefix(req.name) }}
-                <span class="mini-tag requirement">需求</span>
+                <t-tag theme="primary" variant="light" size="small">需求</t-tag>
               </h4>
             <div class="req-meta">
               <div class="req-tags">
-                <span v-if="req.hasDoc" class="mini-tag doc">文档</span>
-                <span v-if="req.hasPrototype" class="mini-tag prototype">原型</span>
+                <t-tag v-if="req.hasDoc" theme="primary" variant="light" size="small">文档</t-tag>
+                <t-tag v-if="req.hasPrototype" theme="success" variant="light" size="small">原型</t-tag>
               </div>
               <div class="req-actions">
                 <span class="time">{{ formatRelativeTime(req.updateTime) }}</span>
-                <el-icon
-                  class="star"
-                  :class="{ starred: stars.includes(req.name) }"
+                <StarFilledIcon
+                  v-if="stars.includes(req.name)"
+                  class="star starred"
                   @click.stop="handleToggleStar(req.name)"
-                ><StarFilled v-if="stars.includes(req.name)" /><Star v-else /></el-icon>
+                />
+                <StarIcon
+                  v-else
+                  class="star"
+                  @click.stop="handleToggleStar(req.name)"
+                />
               </div>
             </div>
           </div>
-          <el-icon class="arrow"><ArrowRight /></el-icon>
+          <ChevronRightIcon class="arrow" />
         </div>
       </div>
-    </el-dialog>
+    </t-dialog>
   </div>
 </template>
 
@@ -162,7 +173,7 @@ import { ref, onMounted, computed } from 'vue';
 import { useRouter } from 'vue-router';
 import { getRequests } from '../api/requests.js';
 import { getStars, toggleStar } from '../api/stars.js';
-import { Collection, FolderOpened, ArrowRight, Star, StarFilled } from '@element-plus/icons-vue';
+import { CollectionIcon, FolderOpenIcon, ChevronRightIcon, StarIcon, StarFilledIcon } from 'tdesign-icons-vue-next';
 
 const router = useRouter();
 const data = ref({ items: [], projectCount: 0, requirementCount: 0 });
@@ -292,7 +303,7 @@ function formatRelativeTime(time) {
   color: #1a1a1a;
 }
 
-.brand :deep(.el-icon) {
+.brand :deep(.t-icon) {
   color: #4f46e5;
 }
 
@@ -334,7 +345,7 @@ function formatRelativeTime(time) {
   color: #999;
 }
 
-.empty :deep(.el-icon) {
+.empty :deep(.t-icon) {
   margin-bottom: 16px;
 }
 
@@ -406,24 +417,6 @@ function formatRelativeTime(time) {
   gap: 8px;
 }
 
-.type-tag {
-  font-size: 12px;
-  padding: 2px 8px;
-  border-radius: 4px;
-  font-weight: 500;
-  flex-shrink: 0;
-}
-
-.type-tag.project {
-  background: #fef3c7;
-  color: #d97706;
-}
-
-.type-tag.requirement {
-  background: #dbeafe;
-  color: #2563eb;
-}
-
 .card-bottom {
   display: flex;
   align-items: center;
@@ -444,22 +437,6 @@ function formatRelativeTime(time) {
 .tags {
   display: flex;
   gap: 6px;
-}
-
-.tag {
-  font-size: 12px;
-  padding: 3px 8px;
-  border-radius: 4px;
-}
-
-.tag.doc {
-  background: #eef2ff;
-  color: #4f46e5;
-}
-
-.tag.prototype {
-  background: #d1fae5;
-  color: #059669;
 }
 
 .arrow {
@@ -515,17 +492,17 @@ function formatRelativeTime(time) {
   border-radius: 12px;
 }
 
-:deep(.project-dialog .el-dialog__header) {
+:deep(.project-dialog .t-dialog__header) {
   padding: 20px 24px 16px;
   border-bottom: 1px solid #f0f0f0;
 }
 
-:deep(.project-dialog .el-dialog__title) {
+:deep(.project-dialog .t-dialog__header-content) {
   font-size: 18px;
   font-weight: 600;
 }
 
-:deep(.project-dialog .el-dialog__body) {
+:deep(.project-dialog .t-dialog__body) {
   padding: 20px 24px;
 }
 
@@ -584,27 +561,6 @@ function formatRelativeTime(time) {
 .req-tags {
   display: flex;
   gap: 6px;
-}
-
-.mini-tag {
-  font-size: 12px;
-  padding: 2px 8px;
-  border-radius: 4px;
-}
-
-.mini-tag.doc {
-  background: #eef2ff;
-  color: #4f46e5;
-}
-
-.mini-tag.prototype {
-  background: #d1fae5;
-  color: #059669;
-}
-
-.mini-tag.requirement {
-  background: #dbeafe;
-  color: #2563eb;
 }
 
 /* 响应式 */

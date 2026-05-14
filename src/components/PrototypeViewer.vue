@@ -9,7 +9,7 @@
       sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
     ></iframe>
     <div v-else class="no-prototype">
-      <el-empty description="暂无原型" />
+      <t-empty description="暂无原型" />
     </div>
   </div>
 </template>
