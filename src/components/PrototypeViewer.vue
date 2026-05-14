@@ -15,11 +15,17 @@
 </template>
 
 <script setup>
+import { onUnmounted } from 'vue';
+
 defineProps({
   src: {
     type: String,
     default: ''
   }
+});
+
+onUnmounted(() => {
+  document.cookie = 'proto_ctx=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT';
 });
 </script>
 

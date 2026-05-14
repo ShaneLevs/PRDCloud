@@ -32,7 +32,6 @@ router.get('/prototype/*', async (req, res) => {
     const fullPath = decodeURIComponent(req.params[0]);
 
     // 路径格式: P-项目/S-需求/原型/文件.html 或 S-需求/原型/文件.html
-    // 找到 /原型/ 的位置来分割
     const prototypeIndex = fullPath.indexOf('/原型/');
     if (prototypeIndex === -1) {
       return res.status(400).json({ error: '无效的原型路径' });
@@ -52,28 +51,63 @@ router.get('/prototype/*', async (req, res) => {
       return res.status(403).json({ error: '禁止访问' });
     }
 
-    const content = await fs.readFile(resolvedFullPath);
+    // 检查文件是否存在
+    try {
+      await fs.access(resolvedFullPath);
+    } catch {
+      // 文件不存在 -> SPA fallback：返回 index.html
+      return servePrototypeHtml(res, requestId, prototypeBase);
+    }
 
-    // 根据文件扩展名设置 Content-Type
-    const ext = path.extname(filePath).toLowerCase();
-    const mimeTypes = {
-      '.html': 'text/html',
-      '.css': 'text/css',
-      '.js': 'application/javascript',
-      '.json': 'application/json',
-      '.png': 'image/png',
-      '.jpg': 'image/jpeg',
-      '.jpeg': 'image/jpeg',
-      '.gif': 'image/gif',
-      '.svg': 'image/svg+xml'
-    };
-
-    res.set('Content-Type', mimeTypes[ext] || 'application/octet-stream');
-    res.send(content);
+    await servePrototypeFile(res, resolvedFullPath, requestId, filePath);
   } catch (error) {
     res.status(404).json({ error: '文件不存在' });
   }
 });
+
+function getMimeType(ext) {
+  const mimeTypes = {
+    '.html': 'text/html',
+    '.css': 'text/css',
+    '.js': 'application/javascript',
+    '.json': 'application/json',
+    '.png': 'image/png',
+    '.jpg': 'image/jpeg',
+    '.jpeg': 'image/jpeg',
+    '.gif': 'image/gif',
+    '.svg': 'image/svg+xml'
+  };
+  return mimeTypes[ext] || 'application/octet-stream';
+}
+
+function injectHistoryFix(html, prefix, requestId) {
+  const injectScript = `<script>!function(){var P="${prefix}",R="${requestId}",ps=history.pushState.bind(history),rs=history.replaceState.bind(history);document.cookie="proto_ctx="+encodeURIComponent(R)+"; path=/; SameSite=Lax";history.pushState=function(s,t,u){if(u&&typeof u=="string"&&u.indexOf("://")===-1&&u.startsWith("/")&&!u.startsWith(P))u=P+u;return ps(s,t,u)},history.replaceState=function(s,t,u){if(u&&typeof u=="string"&&u.indexOf("://")===-1&&u.startsWith("/")&&!u.startsWith(P))u=P+u;return rs(s,t,u)};var c=0,iv=setInterval(function(){if(++c>500)return clearInterval(iv);try{var a=document.getElementById("app").__vue_app__;a&&a.config.globalProperties.$router&&(clearInterval(iv),a.config.globalProperties.$router.replace("/"))}catch(e){}},10);window.addEventListener("beforeunload",function(){document.cookie="proto_ctx=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT"})}();</script>`;
+  html = html.replace(/(src|href)=(["'])\//g, `$1="${prefix}/`);
+  html = html.replace(/<head>/i, `<head>${injectScript}`);
+  return html;
+}
+
+async function servePrototypeHtml(res, requestId, prototypeBase) {
+  const indexPath = path.join(prototypeBase, 'index.html');
+  const content = await fs.readFile(indexPath, 'utf8');
+  const prefix = `/api/requests/prototype/${requestId}/原型`;
+  res.set('Content-Type', 'text/html');
+  res.send(injectHistoryFix(content, prefix, requestId));
+}
+
+async function servePrototypeFile(res, resolvedFullPath, requestId, filePath) {
+  const ext = path.extname(filePath).toLowerCase();
+  res.set('Content-Type', getMimeType(ext));
+
+  if (ext === '.html') {
+    const content = await fs.readFile(resolvedFullPath, 'utf8');
+    const prefix = `/api/requests/prototype/${requestId}/原型`;
+    res.send(injectHistoryFix(content, prefix, requestId));
+  } else {
+    const content = await fs.readFile(resolvedFullPath);
+    res.send(content);
+  }
+}
 
 // GET /api/requests/download/:id - 下载需求为 zip
 router.get('/download/*', async (req, res) => {
