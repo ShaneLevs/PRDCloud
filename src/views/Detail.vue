@@ -3,72 +3,41 @@
     <!-- 顶部导航 -->
     <header class="header" :class="{ 'fullscreen-hidden': isFullscreen }">
       <div class="header-left">
-        <el-button
-          :icon="ArrowLeft"
-          text
+        <t-button
+          variant="text"
           @click="goBack"
           class="back-btn"
         >
+          <template #icon><ChevronLeftIcon /></template>
           返回
-        </el-button>
+        </t-button>
         <!-- 面包屑导航 -->
-        <div class="breadcrumb">
-          <span v-if="request?.projectName" class="breadcrumb-item project">{{ stripPrefix(request.projectName) }}</span>
-          <span v-if="request?.projectName" class="breadcrumb-separator">/</span>
-          <span class="breadcrumb-item">{{ stripPrefix(request?.name) }}</span>
-        </div>
+        <t-breadcrumb v-if="request?.projectName" separator="/">
+          <t-breadcrumb-item>{{ stripPrefix(request.projectName) }}</t-breadcrumb-item>
+          <t-breadcrumb-item>{{ stripPrefix(request?.name) }}</t-breadcrumb-item>
+        </t-breadcrumb>
+        <span v-else class="breadcrumb-single">{{ stripPrefix(request?.name) }}</span>
       </div>
 
       <!-- Tab 切换 -->
       <div class="header-center">
-        <div class="tab-bar">
-          <button
-            class="tab-btn"
-            :class="{ active: viewMode === 'doc' }"
-            @click="viewMode = 'doc'"
-          >
-            <el-icon><Document /></el-icon>
-            <span>需求文档</span>
-          </button>
-
-          <button
-            class="tab-btn"
-            :class="{ active: viewMode === 'split' }"
-            @click="viewMode = 'split'"
-          >
-            <el-icon><Grid /></el-icon>
-            <span>并排查看</span>
-          </button>
-
-          <button
-            class="tab-btn"
-            :class="{ active: viewMode === 'prototype' }"
-            @click="viewMode = 'prototype'"
-          >
-            <el-icon><Monitor /></el-icon>
-            <span>原型</span>
-          </button>
-        </div>
+        <t-tabs v-model="viewMode" theme="card" size="medium">
+          <t-tab-panel value="doc" :label="docTabLabel" />
+          <t-tab-panel value="split" :label="splitTabLabel" />
+          <t-tab-panel value="prototype" :label="protoTabLabel" />
+        </t-tabs>
       </div>
 
       <!-- 右侧占位，保持布局平衡 -->
       <div class="header-right">
-        <el-button
-          :icon="Download"
-          text
-          @click="handleDownload"
-          class="download-btn"
-        >
+        <t-button variant="text" @click="handleDownload" class="download-btn">
+          <template #icon><DownloadIcon /></template>
           下载
-        </el-button>
-        <el-button
-          :icon="Share"
-          text
-          @click="handleShare"
-          class="share-btn"
-        >
+        </t-button>
+        <t-button variant="text" @click="handleShare" class="share-btn">
+          <template #icon><ShareIcon /></template>
           分享
-        </el-button>
+        </t-button>
       </div>
     </header>
 
@@ -88,7 +57,7 @@
             v-model="currentDocIndex"
             :view-mode="viewMode"
           />
-          <el-empty v-else description="暂无文档" />
+          <t-empty v-else description="暂无文档" />
         </div>
       </div>
 
@@ -128,7 +97,7 @@
             </div>
           </div>
         </div>
-        <el-empty v-else-if="viewMode !== 'doc'" description="暂无原型" />
+        <t-empty v-else-if="viewMode !== 'doc'" description="暂无原型" />
       </div>
 
       <!-- 分割线（并排模式） -->
@@ -145,13 +114,17 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
+import { ref, computed, onMounted, onUnmounted, watch, h } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { ArrowLeft, ArrowDown, Document, Monitor, Grid, Share, Download } from '@element-plus/icons-vue';
-import { ElMessage } from 'element-plus';
+import { ChevronLeftIcon, FileIcon, DesktopIcon, ViewModuleIcon, ShareIcon, DownloadIcon } from 'tdesign-icons-vue-next';
+import { MessagePlugin } from 'tdesign-vue-next';
 import { getRequestDetail } from '../api/requests.js';
 import MarkdownViewer from '../components/MarkdownViewer.vue';
 import PrototypeViewer from '../components/PrototypeViewer.vue';
+
+const docTabLabel = () => h('span', { style: 'display:flex;align-items:center;gap:6px' }, [h(FileIcon), '需求文档']);
+const splitTabLabel = () => h('span', { style: 'display:flex;align-items:center;gap:6px' }, [h(ViewModuleIcon), '并排查看']);
+const protoTabLabel = () => h('span', { style: 'display:flex;align-items:center;gap:6px' }, [h(DesktopIcon), '原型']);
 
 // 去掉 P- 和 S- 前缀
 function stripPrefix(name) {
@@ -347,7 +320,7 @@ function handleShare() {
   // 尝试使用 clipboard API（需要 HTTPS 或 localhost）
   if (navigator.clipboard) {
     navigator.clipboard.writeText(url).then(() => {
-      ElMessage.success('链接已复制');
+      MessagePlugin.success('链接已复制');
     }).catch(() => {
       fallbackCopy(url);
     });
@@ -365,9 +338,9 @@ function fallbackCopy(text) {
   textarea.select();
   try {
     document.execCommand('copy');
-    ElMessage.success('链接已复制');
+    MessagePlugin.success('链接已复制');
   } catch (e) {
-    ElMessage.error('复制失败');
+    MessagePlugin.error('复制失败');
   }
   document.body.removeChild(textarea);
 }
@@ -397,10 +370,10 @@ async function handleDownload() {
     document.body.removeChild(a);
     window.URL.revokeObjectURL(downloadUrl);
 
-    ElMessage.success('下载成功');
+    MessagePlugin.success('下载成功');
   } catch (error) {
     console.error(error);
-    ElMessage.error('下载失败');
+    MessagePlugin.error('下载失败');
   }
 }
 </script>
@@ -436,30 +409,10 @@ async function handleDownload() {
 }
 
 /* 面包屑样式 */
-.breadcrumb {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  overflow: hidden;
-}
-
-.breadcrumb-item {
+.breadcrumb-single {
   font-size: 16px;
   font-weight: 600;
   color: #1a1a1a;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.breadcrumb-item.project {
-  color: #666;
-  font-weight: 400;
-}
-
-.breadcrumb-separator {
-  color: #ccc;
-  font-size: 14px;
 }
 
 .header-center {
@@ -479,43 +432,6 @@ async function handleDownload() {
 }
 
 /* Tab 样式 */
-.tab-bar {
-  display: flex;
-  gap: 4px;
-  background: #f5f5f5;
-  padding: 4px;
-  border-radius: 10px;
-}
-
-.tab-btn {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 8px 16px;
-  border: none;
-  background: transparent;
-  color: #666;
-  font-size: 13px;
-  cursor: pointer;
-  border-radius: 8px;
-  transition: all 0.2s;
-  white-space: nowrap;
-}
-
-.tab-btn:hover {
-  background: rgba(0, 0, 0, 0.05);
-  color: #333;
-}
-
-.tab-btn.active {
-  background: white;
-  color: #4f46e5;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.08);
-}
-
-.tab-btn .el-icon {
-  font-size: 14px;
-}
 
 .content {
   flex: 1;
@@ -653,14 +569,6 @@ async function handleDownload() {
 
 /* 响应式 */
 @media (max-width: 768px) {
-  .tab-btn span {
-    display: none;
-  }
-
-  .tab-btn {
-    padding: 8px 12px;
-  }
-
   .prototype-selector {
     padding: 8px 12px;
   }
