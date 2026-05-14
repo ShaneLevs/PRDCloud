@@ -22,15 +22,15 @@
       <template v-if="toc.length > 0">
         <div class="toc-header">
           <span class="toc-title">目录</span>
-          <el-button
+          <t-button
             class="toc-toggle-btn"
-            type="text"
+            variant="text"
             size="small"
             @click="toggleToc"
             title="收起目录"
           >
-            <el-icon><Fold /></el-icon>
-          </el-button>
+            <template #icon><ChevronUpIcon /></template>
+          </t-button>
         </div>
         <nav class="toc-nav">
           <div
@@ -53,7 +53,7 @@
       @click="toggleToc"
       title="展开目录"
     >
-      <el-icon><Expand /></el-icon>
+      <ChevronDownIcon />
     </div>
 
     <!-- 遮罩层（浮窗模式下显示） -->
@@ -67,14 +67,18 @@
     <div class="markdown-content-wrapper">
       <!-- 复制按钮 -->
       <div class="copy-btn-wrapper" v-if="content">
-        <el-tooltip content="复制 Markdown" placement="top">
-          <el-button
+        <t-tooltip content="复制 Markdown" placement="top">
+          <t-button
             class="copy-btn"
-            :icon="copied ? CircleCheck : CopyDocument"
-            text
+            variant="text"
             @click="handleCopy"
-          />
-        </el-tooltip>
+          >
+            <template #icon>
+              <CheckCircleIcon v-if="copied" />
+              <FileCopyIcon v-else />
+            </template>
+          </t-button>
+        </t-tooltip>
       </div>
       <div ref="contentRef" class="markdown-viewer" v-html="renderedContent"></div>
     </div>
@@ -85,8 +89,8 @@
 import { ref, computed, watch, nextTick, onMounted } from 'vue';
 import { marked } from 'marked';
 import mermaid from 'mermaid';
-import { Fold, Expand, CopyDocument, CircleCheck } from '@element-plus/icons-vue';
-import { ElMessage } from 'element-plus';
+import { ChevronUpIcon, ChevronDownIcon, FileCopyIcon, CheckCircleIcon } from 'tdesign-icons-vue-next';
+import { MessagePlugin } from 'tdesign-vue-next';
 
 const props = defineProps({
   content: {
@@ -133,14 +137,14 @@ async function handleCopy() {
     }
 
     copied.value = true;
-    ElMessage.success('已复制到剪贴板');
+    MessagePlugin.success('已复制到剪贴板');
 
     // 1秒后恢复图标
     setTimeout(() => {
       copied.value = false;
     }, 1000);
   } catch (e) {
-    ElMessage.error('复制失败');
+    MessagePlugin.error('复制失败');
   }
 }
 const toc = ref([]);
