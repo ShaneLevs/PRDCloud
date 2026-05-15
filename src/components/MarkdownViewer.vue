@@ -5,18 +5,17 @@
       <!-- 文档切换器 -->
       <div v-if="docList.length > 1" class="doc-switcher">
         <div class="doc-switcher-title">文档选择</div>
-        <div class="doc-tabs">
-          <button
+        <t-radio-group v-model="localDocIndex" variant="primary-filled" size="large" class="doc-radio-group">
+          <t-radio-button
             v-for="(doc, index) in docList"
             :key="index"
-            class="doc-tab"
-            :class="{ active: localDocIndex === index }"
-            @click="localDocIndex = index; onDocChange(index)"
+            :value="index"
             :title="doc.name"
+            @click="onDocChange(index)"
           >
             {{ doc.name }}
-          </button>
-        </div>
+          </t-radio-button>
+        </t-radio-group>
       </div>
       <!-- 目录 -->
       <template v-if="toc.length > 0">
@@ -367,36 +366,20 @@ watch(() => props.content, async () => {
   margin-bottom: 8px;
 }
 
-.doc-tabs {
+.doc-radio-group {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  width: 100%;
 }
 
-.doc-tab {
-  padding: 8px 12px;
-  font-size: 13px;
-  color: #333;
-  background: transparent;
-  border: 1px solid #e0e0e0;
-  border-radius: 6px;
-  cursor: pointer;
-  text-align: left;
-  transition: all 0.2s;
-  white-space: nowrap;
+.doc-radio-group :deep(.t-radio-button) {
+  width: 100%;
+}
+
+.doc-radio-group :deep(.t-radio-button__label) {
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-.doc-tab:hover {
-  background: #f0f0f0;
-  border-color: #ccc;
-}
-
-.doc-tab.active {
-  background: #4f46e5;
-  color: white;
-  border-color: #4f46e5;
+  white-space: nowrap;
 }
 
 .toc-header {

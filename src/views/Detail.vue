@@ -19,13 +19,19 @@
         <span v-else class="breadcrumb-single">{{ stripPrefix(request?.name) }}</span>
       </div>
 
-      <!-- Tab 切换 -->
+      <!-- 视图模式切换 -->
       <div class="header-center">
-        <t-tabs v-model="viewMode" theme="card" size="medium">
-          <t-tab-panel value="doc" :label="docTabLabel" />
-          <t-tab-panel value="split" :label="splitTabLabel" />
-          <t-tab-panel value="prototype" :label="protoTabLabel" />
-        </t-tabs>
+        <t-radio-group v-model="viewMode" variant="primary-filled" size="medium">
+          <t-radio-button value="doc">
+            <FileIcon /> 需求文档
+          </t-radio-button>
+          <t-radio-button value="split">
+            <ViewModuleIcon /> 并排查看
+          </t-radio-button>
+          <t-radio-button value="prototype">
+            <DesktopIcon /> 原型
+          </t-radio-button>
+        </t-radio-group>
       </div>
 
       <!-- 右侧占位，保持布局平衡 -->
@@ -70,22 +76,20 @@
         <div v-if="request?.prototypeFiles?.length && viewMode !== 'doc'" class="prototype-wrapper">
           <!-- 原型文件选择器 -->
           <div class="prototype-selector" :class="{ 'fullscreen-hidden': isFullscreen }">
-            <div class="proto-tabs">
-              <button
+            <t-radio-group v-model="currentPrototypePath" variant="primary-filled" size="medium" @change="handlePrototypeChange">
+              <t-radio-button
                 v-for="file in request.prototypeFiles"
                 :key="file.path"
-                class="proto-tab"
-                :class="{ active: currentPrototypePath === file.path }"
-                @click="handlePrototypeChange(file.path)"
+                :value="file.path"
                 :title="file.name"
               >
                 {{ file.name }}
-              </button>
-              <!-- 全屏按钮 -->
-              <button class="proto-tab fullscreen-toggle" @click="toggleFullscreen" title="全屏预览">
-                ⛶
-              </button>
-            </div>
+              </t-radio-button>
+            </t-radio-group>
+            <!-- 全屏按钮 -->
+            <t-button class="fullscreen-toggle" variant="outline" size="small" @click="toggleFullscreen" title="全屏预览">
+              ⛶
+            </t-button>
           </div>
           <!-- 原型查看器 -->
           <div class="prototype-content" :class="{ 'fullscreen': isFullscreen }">
@@ -114,17 +118,13 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted, watch, h } from 'vue';
+import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ChevronLeftIcon, FileIcon, DesktopIcon, ViewModuleIcon, ShareIcon, DownloadIcon } from 'tdesign-icons-vue-next';
 import { MessagePlugin } from 'tdesign-vue-next';
 import { getRequestDetail } from '../api/requests.js';
 import MarkdownViewer from '../components/MarkdownViewer.vue';
 import PrototypeViewer from '../components/PrototypeViewer.vue';
-
-const docTabLabel = () => h('span', { style: 'display:flex;align-items:center;gap:6px' }, [h(FileIcon), '需求文档']);
-const splitTabLabel = () => h('span', { style: 'display:flex;align-items:center;gap:6px' }, [h(ViewModuleIcon), '并排查看']);
-const protoTabLabel = () => h('span', { style: 'display:flex;align-items:center;gap:6px' }, [h(DesktopIcon), '原型']);
 
 // 去掉 P- 和 S- 前缀
 function stripPrefix(name) {
@@ -477,35 +477,9 @@ async function handleDownload() {
   background: #f8f9fa;
   border-bottom: 1px solid #e8e8e8;
   flex-shrink: 0;
-}
-
-.proto-tabs {
   display: flex;
-  flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
-}
-
-.proto-tab {
-  padding: 6px 14px;
-  font-size: 13px;
-  color: #333;
-  background: white;
-  border: 1px solid #e0e0e0;
-  border-radius: 6px;
-  cursor: pointer;
-  transition: all 0.2s;
-  white-space: nowrap;
-}
-
-.proto-tab:hover {
-  border-color: #4f46e5;
-  color: #4f46e5;
-}
-
-.proto-tab.active {
-  background: #4f46e5;
-  color: white;
-  border-color: #4f46e5;
 }
 
 .prototype-content {
@@ -572,6 +546,9 @@ async function handleDownload() {
   .prototype-selector {
     padding: 8px 12px;
   }
+  .fullscreen-toggle {
+    display: none;
+  }
 }
 
 /* 全屏模式：隐藏顶栏和选择栏 */
@@ -625,15 +602,5 @@ async function handleDownload() {
   100% { opacity: 0; }
 }
 
-/* 原型选择栏中的全屏按钮 */
-.proto-tab.fullscreen-toggle {
-  background: #4f46e5;
-  color: white;
-  font-size: 16px;
-  padding: 6px 12px;
-}
-
-.proto-tab.fullscreen-toggle:hover {
-  background: #4338ca;
-}
+/* 全屏按钮 */
 </style>
