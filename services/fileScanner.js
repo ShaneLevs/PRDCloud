@@ -150,6 +150,37 @@ async function scanProject(projectName, projectPath) {
 }
 
 /**
+ * 重写 Markdown 中的相对图片路径
+ * 将 ![alt](相对路径) 转换为 ![alt](/api/requests/assets/需求ID/相对路径)
+ */
+function rewriteImagePaths(content, requestId) {
+  // 匹配 Markdown 图片语法: ![alt](src) 或 ![alt](src "title")
+  return content.replace(/!\[([^\]]*)\]\(([^)]+)\)/g, (match, alt, src) => {
+    // 跳过绝对 URL（http/https）和 data URI
+    if (/^(https?:\/\/|data:)/.test(src)) return match;
+    // 跳过已经是 API 资源路径的
+    if (src.startsWith('/api/')) return match;
+
+    // 处理相对路径：去掉开头的 ./
+    let cleanSrc = src.replace(/^\.\//, '');
+
+    // 分离路径和可能的 title 部分 (如 "image.png"hover text"")
+    const titleMatch = cleanSrc.match(/^(\S+)\s+(".*"|'.*')$/);
+    let filePath, title = '';
+    if (titleMatch) {
+      filePath = titleMatch[1];
+      title = ' ' + titleMatch[2];
+    } else {
+      filePath = cleanSrc.split(/\s+/)[0];
+    }
+
+    // 构建 API 路径
+    const apiPath = `/api/requests/assets/${requestId}/${filePath}`;
+    return `![${alt}](${apiPath}${title})`;
+  });
+}
+
+/**
  * 获取单个需求详情
  */
 export async function getRequestDetail(id) {
@@ -172,10 +203,12 @@ export async function getRequestDetail(id) {
     const mdFiles = files.filter(f => f.endsWith('.md'));
     const docList = await Promise.all(
       mdFiles.map(async (filename) => {
-        const content = await fs.readFile(
+        let content = await fs.readFile(
           path.join(folderPath, filename),
           'utf-8'
         );
+        // 重写相对路径的图片引用，使其指向 API 静态资源端点
+        content = rewriteImagePaths(content, id);
         return { name: filename, content };
       })
     );

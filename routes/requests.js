@@ -109,6 +109,50 @@ async function servePrototypeFile(res, resolvedFullPath, requestId, filePath) {
   }
 }
 
+// GET /api/requests/assets/* - 获取需求文件夹中的静态资源（图片等）
+router.get('/assets/*', async (req, res) => {
+  try {
+    const fullPath = decodeURIComponent(req.params[0]);
+    // fullPath 格式: P-项目/S-需求/图片.png 或 S-需求/图片.png
+    const parts = fullPath.split('/');
+
+    if (parts.length < 2) {
+      return res.status(400).json({ error: '无效的资源路径' });
+    }
+
+    const filePath = path.resolve(process.cwd(), 'data', ...parts);
+
+    // 安全检查：确保路径在 data 目录内
+    const dataDir = path.resolve(process.cwd(), 'data');
+    if (!filePath.startsWith(dataDir + path.sep)) {
+      return res.status(403).json({ error: '禁止访问' });
+    }
+
+    // 检查文件是否存在
+    try {
+      await fs.access(filePath);
+    } catch {
+      return res.status(404).json({ error: '文件不存在' });
+    }
+
+    const ext = path.extname(filePath).toLowerCase();
+    const mimeTypes = {
+      '.png': 'image/png',
+      '.jpg': 'image/jpeg',
+      '.jpeg': 'image/jpeg',
+      '.gif': 'image/gif',
+      '.svg': 'image/svg+xml',
+      '.webp': 'image/webp',
+      '.bmp': 'image/bmp',
+      '.ico': 'image/x-icon'
+    };
+    res.set('Content-Type', mimeTypes[ext] || 'application/octet-stream');
+    res.sendFile(filePath);
+  } catch (error) {
+    res.status(404).json({ error: '文件不存在' });
+  }
+});
+
 // GET /api/requests/download/:id - 下载需求为 zip
 router.get('/download/*', async (req, res) => {
   try {
