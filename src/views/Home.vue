@@ -50,7 +50,9 @@
                   </div>
                   <div class="card-actions">
                     <span class="time">{{ formatRelativeTime(req.updateTime) }}</span>
-                    <StarFilledIcon class="star starred" @click.stop="handleToggleStar(req.name)" />
+                    <span class="star-action" @click.stop="handleToggleStar(req.name)">
+                      <StarFilledIcon class="star starred" />
+                    </span>
                   </div>
                 </div>
               </div>
@@ -100,16 +102,16 @@
                     </div>
                     <div class="card-actions">
                       <span class="time">{{ formatRelativeTime(item.updateTime) }}</span>
-                      <StarFilledIcon
-                        v-if="stars.includes(item.name)"
-                        class="star starred"
-                        @click.stop="handleToggleStar(item.name)"
-                      />
-                      <StarIcon
-                        v-else
-                        class="star"
-                        @click.stop="handleToggleStar(item.name)"
-                      />
+                      <span class="star-action" @click.stop="handleToggleStar(item.name)">
+                        <StarFilledIcon
+                          v-if="stars.includes(item.name)"
+                          class="star starred"
+                        />
+                        <StarIcon
+                          v-else
+                          class="star"
+                        />
+                      </span>
                     </div>
                   </div>
                 </div>
@@ -148,16 +150,16 @@
               </div>
               <div class="req-actions">
                 <span class="time">{{ formatRelativeTime(req.updateTime) }}</span>
-                <StarFilledIcon
-                  v-if="stars.includes(req.name)"
-                  class="star starred"
-                  @click.stop="handleToggleStar(req.name)"
-                />
-                <StarIcon
-                  v-else
-                  class="star"
-                  @click.stop="handleToggleStar(req.name)"
-                />
+                <span class="star-action" @click.stop="handleToggleStar(req.name)">
+                  <StarFilledIcon
+                    v-if="stars.includes(req.name)"
+                    class="star starred"
+                  />
+                  <StarIcon
+                    v-else
+                    class="star"
+                  />
+                </span>
               </div>
             </div>
           </div>
@@ -452,6 +454,12 @@ function formatRelativeTime(time) {
 }
 
 /* 标星图标 */
+.star-action {
+  display: inline-flex;
+  cursor: pointer;
+  padding: 2px;
+}
+
 .star {
   font-size: 18px;
   color: #ddd;
@@ -459,7 +467,8 @@ function formatRelativeTime(time) {
   transition: all 0.2s;
 }
 
-.star:hover {
+.star:hover,
+.star-action:hover .star {
   color: #f59e0b;
 }
 

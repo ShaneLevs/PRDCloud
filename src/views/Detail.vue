@@ -443,7 +443,8 @@ async function handleDownload() {
 .doc-panel,
 .prototype-panel {
   height: 100%;
-  overflow: auto;
+  overflow-y: auto;
+  overflow-x: hidden;
   transition: all 0.3s ease;
 }
 
@@ -456,10 +457,12 @@ async function handleDownload() {
   background: #f0f0f0;
   padding: 20px;
   position: relative;
+  overflow: hidden;
+  overscroll-behavior-x: none;
 }
 
 .panel-content {
-  min-height: 100%;
+  height: 100%;
 }
 
 .prototype-panel {
@@ -543,6 +546,28 @@ async function handleDownload() {
 
 /* 响应式 */
 @media (max-width: 768px) {
+  .header {
+    padding: 8px 12px;
+    gap: 8px;
+  }
+
+  .header-left {
+    gap: 8px;
+  }
+
+  .breadcrumb-single {
+    font-size: 14px;
+  }
+
+  .header-right {
+    gap: 4px;
+  }
+
+  .doc-panel {
+    padding: 8px;
+    overflow: hidden;
+  }
+
   .prototype-selector {
     padding: 8px 12px;
   }

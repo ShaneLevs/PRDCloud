@@ -64,6 +64,19 @@
 
     <!-- 内容区域 -->
     <div class="markdown-content-wrapper">
+      <!-- 移动端文档切换器（小屏时侧边栏隐藏，需要在内容区顶部提供切换） -->
+      <div v-if="docList.length > 1" class="mobile-doc-switcher">
+        <t-radio-group v-model="localDocIndex" variant="primary-filled" size="medium" @change="onDocChange">
+          <t-radio-button
+            v-for="(doc, index) in docList"
+            :key="index"
+            :value="index"
+            :title="doc.name"
+          >
+            {{ doc.name }}
+          </t-radio-button>
+        </t-radio-group>
+      </div>
       <!-- 复制按钮 -->
       <div class="copy-btn-wrapper" v-if="content">
         <t-tooltip content="复制 Markdown" placement="top">
@@ -231,13 +244,17 @@ function extractToc(content) {
   return headings;
 }
 
-// 为标题添加 id（支持 h1-h4）
+// 为标题添加 id（支持 h1-h4），并为表格添加滚动容器
 function addHeadingIds(html) {
   let idx = 0;
-  return html.replace(/<h([1-4])>([^<]+)<\/h[1-4]>/g, (match, level, text) => {
+  let result = html.replace(/<h([1-4])>([^<]+)<\/h[1-4]>/g, (match, level, text) => {
     const id = `heading-${idx++}`;
     return `<h${level} id="${id}">${text}</h${level}>`;
   });
+  // 为表格包裹滚动容器
+  result = result.replace(/<table>/g, '<div class="table-scroll"><table>');
+  result = result.replace(/<\/table>/g, '</table></div>');
+  return result;
 }
 
 const renderedContent = computed(() => {
@@ -247,13 +264,11 @@ const renderedContent = computed(() => {
 
 // 滚动到指定标题
 function scrollToHeading(id) {
-  // 使用 contentRef 查找元素，确保在正确的容器内
   const element = contentRef.value?.querySelector(`#${id}`) || document.getElementById(id);
   if (element) {
-    // 找到滚动容器（doc-panel）
-    const scrollContainer = contentRef.value?.closest('.doc-panel') || document.querySelector('.doc-panel');
+    // 滚动容器是 markdown-viewer 自身
+    const scrollContainer = contentRef.value;
     if (scrollContainer) {
-      // 计算元素相对于滚动容器的位置
       const containerRect = scrollContainer.getBoundingClientRect();
       const elementRect = element.getBoundingClientRect();
       const scrollTop = scrollContainer.scrollTop + elementRect.top - containerRect.top - 20;
@@ -307,9 +322,12 @@ watch(() => props.content, async () => {
   gap: 20px;
   max-width: 1200px;
   margin: 0 auto;
-  min-height: 100%;
+  height: 100%;
   position: relative;
   transition: gap 0.3s ease;
+  width: 100%;
+  overflow: hidden;
+  overscroll-behavior-x: none;
 }
 
 /* 目录收起状态 */
@@ -320,10 +338,7 @@ watch(() => props.content, async () => {
 .toc-sidebar {
   width: 280px;
   flex-shrink: 0;
-  position: sticky;
-  top: 20px;
-  height: fit-content;
-  max-height: calc(100vh - 100px);
+  height: 100%;
   overflow-y: auto;
   transition: all 0.3s ease;
   opacity: 1;
@@ -341,6 +356,7 @@ watch(() => props.content, async () => {
   border-radius: 12px;
   box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15);
   max-height: calc(100vh - 140px);
+  height: auto;
   padding: 16px;
   margin-right: 0;
 }
@@ -496,13 +512,20 @@ watch(() => props.content, async () => {
 
 .markdown-viewer {
   flex: 1;
+  min-width: 0;
   padding: 32px;
   background: white;
   border-radius: 8px;
-  min-height: 100%;
-  transition: all 0.3s ease;
-  max-width: 100%;
+  overflow-y: auto;
   overflow-x: hidden;
+  box-sizing: border-box;
+  word-break: break-word;
+  overscroll-behavior-x: none;
+  touch-action: pan-y;
+}
+
+.markdown-viewer :deep(> *) {
+  max-width: 100%;
   box-sizing: border-box;
 }
 
@@ -574,11 +597,17 @@ watch(() => props.content, async () => {
   border-radius: 8px;
   overflow-x: auto;
   margin: 16px 0;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 
 .markdown-viewer :deep(pre code) {
   background: none;
   padding: 0;
+  white-space: pre;
+  word-break: normal;
+  display: block;
+  min-width: max-content;
 }
 
 .markdown-viewer :deep(blockquote) {
@@ -588,17 +617,13 @@ watch(() => props.content, async () => {
   color: #666;
 }
 
-.markdown-viewer :deep(table) {
-  width: 100%;
-  border-collapse: collapse;
-  margin: 16px 0;
-}
-
 .markdown-viewer :deep(th),
 .markdown-viewer :deep(td) {
   border: 1px solid #e0e0e0;
   padding: 12px;
   text-align: left;
+  word-break: break-word;
+  overflow-wrap: break-word;
 }
 
 .markdown-viewer :deep(th) {
@@ -632,16 +657,33 @@ watch(() => props.content, async () => {
   margin: 16px 0;
 }
 
-/* 表格容器支持横向滚动 */
-.table-wrapper {
+/* 表格容器 */
+.table-scroll {
   overflow-x: auto;
   margin: 16px 0;
+  max-width: 100%;
+  -webkit-overflow-scrolling: touch;
 }
 
-.markdown-viewer :deep(table) {
+.markdown-viewer :deep(.table-scroll table) {
   width: 100%;
   border-collapse: collapse;
-  min-width: 100%;
+  table-layout: auto;
+}
+
+/* 移动端文档切换器（桌面端隐藏） */
+.mobile-doc-switcher {
+  display: none;
+  padding: 12px;
+  background: white;
+  border-bottom: 1px solid #e8e8e8;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.mobile-doc-switcher :deep(.t-radio-group) {
+  flex-wrap: nowrap;
+  width: max-content;
 }
 
 /* 响应式 */
@@ -653,13 +695,65 @@ watch(() => props.content, async () => {
   .toc-floating-btn {
     display: none;
   }
+
+  .mobile-doc-switcher {
+    display: block;
+  }
+}
+
+@media (max-width: 768px) {
+  .markdown-container {
+    gap: 0;
+    max-width: 100%;
+  }
+
+  .markdown-viewer {
+    padding: 16px 12px;
+    border-radius: 0;
+  }
+
+  .markdown-viewer :deep(h1) {
+    font-size: 22px;
+    margin: 0 0 16px 0;
+    padding-bottom: 12px;
+  }
+
+  .markdown-viewer :deep(h2) {
+    font-size: 18px;
+    margin: 24px 0 12px 0;
+  }
+
+  .markdown-viewer :deep(h3) {
+    font-size: 16px;
+    margin: 20px 0 10px 0;
+  }
+
+  .markdown-viewer :deep(p) {
+    margin: 10px 0;
+    line-height: 1.7;
+  }
+
+  .markdown-viewer :deep(pre) {
+    padding: 12px;
+    font-size: 13px;
+  }
+
+  .markdown-viewer :deep(th),
+  .markdown-viewer :deep(td) {
+    padding: 8px;
+    font-size: 13px;
+  }
 }
 
 /* 内容容器 */
 .markdown-content-wrapper {
   position: relative;
   flex: 1;
-  min-height: 100%;
+  min-width: 0;
+  height: 100%;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
 }
 
 /* 复制按钮 */
