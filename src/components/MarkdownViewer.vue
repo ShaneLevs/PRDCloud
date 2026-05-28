@@ -92,7 +92,7 @@
           </t-button>
         </t-tooltip>
       </div>
-      <div ref="contentRef" class="markdown-viewer" v-html="renderedContent"></div>
+      <div ref="contentRef" class="markdown-viewer" v-html="renderedContent" @click="handleAnchorClick"></div>
     </div>
   </div>
 </template>
@@ -127,6 +127,66 @@ const emit = defineEmits(['update:modelValue', 'change']);
 
 const contentRef = ref(null);
 const copied = ref(false);
+
+// 处理锚点链接点击：复制链接 + 滚动
+function handleAnchorClick(e) {
+  const link = e.target.closest('.anchor-link');
+  if (!link) return;
+  e.preventDefault();
+
+  const headingId = link.dataset.headingId;
+  if (!headingId) return;
+
+  // 更新 URL hash
+  history.replaceState(null, '', `#${headingId}`);
+
+  // 滚动到标题
+  scrollToHeading(headingId);
+
+  // 复制链接到剪贴板（去掉 admin 参数）
+  const searchParams = new URLSearchParams(window.location.search);
+  searchParams.delete('admin');
+  const search = searchParams.toString();
+  const url = window.location.origin + window.location.pathname + (search ? '?' + search : '') + `#${headingId}`;
+  if (navigator.clipboard) {
+    navigator.clipboard.writeText(url).then(() => {
+      MessagePlugin.success('链接已复制');
+    }).catch(() => {
+      fallbackCopyText(url);
+    });
+  } else {
+    fallbackCopyText(url);
+  }
+}
+
+function fallbackCopyText(text) {
+  const textarea = document.createElement('textarea');
+  textarea.value = text;
+  textarea.style.position = 'fixed';
+  textarea.style.left = '-9999px';
+  document.body.appendChild(textarea);
+  textarea.select();
+  try {
+    document.execCommand('copy');
+    MessagePlugin.success('链接已复制');
+  } catch (e) {
+    MessagePlugin.error('复制失败');
+  }
+  document.body.removeChild(textarea);
+}
+
+// 页面加载时检测 hash 并滚动到对应标题
+function handleHashScroll() {
+  const hash = window.location.hash;
+  if (hash) {
+    const id = hash.substring(1);
+    nextTick(() => {
+      setTimeout(() => {
+        scrollToHeading(id);
+      }, 300);
+    });
+  }
+}
 
 // 复制 markdown 内容
 async function handleCopy() {
@@ -192,6 +252,8 @@ onMounted(() => {
       isTocExpanded.value = savedState === 'true';
     }
   }
+  // 检测 URL hash 并滚动到对应标题
+  handleHashScroll();
 });
 
 // 切换目录展开/收起状态
@@ -244,12 +306,12 @@ function extractToc(content) {
   return headings;
 }
 
-// 为标题添加 id（支持 h1-h4），并为表格添加滚动容器
+// 为标题添加 id 和锚点链接（支持 h1-h4），并为表格添加滚动容器
 function addHeadingIds(html) {
   let idx = 0;
   let result = html.replace(/<h([1-4])>([^<]+)<\/h[1-4]>/g, (match, level, text) => {
     const id = `heading-${idx++}`;
-    return `<h${level} id="${id}">${text}</h${level}>`;
+    return `<h${level} id="${id}" class="heading-anchor"><a class="anchor-link" href="#${id}" data-heading-id="${id}">#</a>${text}</h${level}>`;
   });
   // 为表格包裹滚动容器
   result = result.replace(/<table>/g, '<div class="table-scroll"><table>');
@@ -542,6 +604,7 @@ watch(() => props.content, async () => {
   padding-bottom: 16px;
   border-bottom: 1px solid #eee;
   scroll-margin-top: 20px;
+  position: relative;
 }
 
 .markdown-viewer :deep(h2) {
@@ -549,6 +612,7 @@ watch(() => props.content, async () => {
   font-weight: 600;
   margin: 32px 0 16px 0;
   scroll-margin-top: 20px;
+  position: relative;
 }
 
 .markdown-viewer :deep(h3) {
@@ -556,6 +620,7 @@ watch(() => props.content, async () => {
   font-weight: 600;
   margin: 24px 0 12px 0;
   scroll-margin-top: 20px;
+  position: relative;
 }
 
 .markdown-viewer :deep(h4) {
@@ -564,6 +629,27 @@ watch(() => props.content, async () => {
   margin: 20px 0 10px 0;
   scroll-margin-top: 20px;
   color: #444;
+  position: relative;
+}
+
+/* 标题锚点链接样式 */
+.markdown-viewer :deep(.anchor-link) {
+  position: absolute;
+  left: -1.2em;
+  width: 1.2em;
+  text-decoration: none;
+  color: #4f46e5;
+  opacity: 0;
+  transition: opacity 0.2s;
+  font-weight: 400;
+}
+
+.markdown-viewer :deep(.heading-anchor:hover .anchor-link) {
+  opacity: 1;
+}
+
+.markdown-viewer :deep(.anchor-link:hover) {
+  text-decoration: none;
 }
 
 .markdown-viewer :deep(p) {

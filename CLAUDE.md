@@ -8,7 +8,7 @@ PRD Cloud 是一个内部文档和原型共享服务。它扫描 `data/` 目录�
 
 ## 技术架构
 
-**技术栈：** Node.js + Express + Vue 3 + Vite + Element Plus
+**技术栈：** Node.js + Express + Vue 3 + Vite + TDesign
 
 **项目结构：**
 - `data/` - 用户内容（项目和需求文件夹）
@@ -34,6 +34,7 @@ npm run lan          # 构建 + 启动生产服务器（支持局域网访问）
 ```
 
 **Windows 启动器：** 双击 `start.bat`
+**Windows 打包：** 双击 `build.bat`（生产打包请使用此方式）
 
 ## 数据结构（两层文件夹结构）
 
