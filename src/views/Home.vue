@@ -2,9 +2,25 @@
   <div class="home">
     <!-- 简洁顶部栏 -->
     <header class="header">
-      <div class="brand">
-        <CollectionIcon size="24px" />
-        <span>PRD Cloud</span>
+      <div class="header-left">
+        <div class="brand">
+          <CollectionIcon size="24px" />
+          <span>PRD Cloud</span>
+        </div>
+        <t-select
+          v-if="workspaces.length > 1"
+          :value="currentWorkspace"
+          @change="switchWorkspace"
+          class="workspace-select"
+          size="medium"
+        >
+          <t-option
+            v-for="ws in workspaces"
+            :key="ws"
+            :value="ws"
+            :label="ws"
+          />
+        </t-select>
       </div>
       <div v-if="data.projectCount > 0" class="count">
         {{ data.projectCount }} 个项目（含 {{ data.requirementCount }} 个需求）
@@ -172,17 +188,22 @@
 
 <script setup>
 import { ref, onMounted, computed } from 'vue';
-import { useRouter } from 'vue-router';
+import { useRouter, useRoute } from 'vue-router';
 import { getRequests } from '../api/requests.js';
 import { getStars, toggleStar } from '../api/stars.js';
+import { getWorkspaces } from '../api/workspaces.js';
 import { CollectionIcon, FolderOpenIcon, ChevronRightIcon, StarIcon, StarFilledIcon } from 'tdesign-icons-vue-next';
 
 const router = useRouter();
+const route = useRoute();
 const data = ref({ items: [], projectCount: 0, requirementCount: 0 });
 const stars = ref([]);
+const workspaces = ref([]);
 const loading = ref(true);
 const projectDialogVisible = ref(false);
 const currentProject = ref(null);
+
+const currentWorkspace = computed(() => decodeURIComponent(route.params.workspace || ''));
 
 const isAdmin = computed(() => {
   return new URLSearchParams(window.location.search).get('admin') === '1';
@@ -222,9 +243,21 @@ const otherItems = computed(() => {
 
 onMounted(async () => {
   try {
+    workspaces.value = await getWorkspaces();
+
+    if (!currentWorkspace.value && workspaces.value.length > 0) {
+      router.replace(`/ws/${encodeURIComponent(workspaces.value[0])}`);
+      return;
+    }
+
+    if (!currentWorkspace.value) {
+      loading.value = false;
+      return;
+    }
+
     const [result, starList] = await Promise.all([
-      getRequests(),
-      getStars()
+      getRequests(currentWorkspace.value),
+      getStars(currentWorkspace.value)
     ]);
     data.value = result;
     stars.value = starList;
@@ -241,7 +274,7 @@ function openProjectDialog(project) {
 }
 
 function goToDetail(id) {
-  let path = `/view/${id}`;
+  let path = `/ws/${encodeURIComponent(currentWorkspace.value)}/view/${id}`;
   if (isAdmin.value) {
     path += '?admin=1';
   }
@@ -251,7 +284,7 @@ function goToDetail(id) {
 async function handleToggleStar(name) {
   if (!isAdmin.value) return;
   try {
-    const result = await toggleStar(name);
+    const result = await toggleStar(currentWorkspace.value, name);
     if (result.starred) {
       stars.value.push(name);
     } else {
@@ -261,6 +294,10 @@ async function handleToggleStar(name) {
   } catch (error) {
     console.error(error);
   }
+}
+
+function switchWorkspace(ws) {
+  router.push(`/ws/${encodeURIComponent(ws)}`);
 }
 
 function formatRelativeTime(time) {
@@ -307,6 +344,16 @@ function formatRelativeTime(time) {
 
 .brand :deep(.t-icon) {
   color: #4f46e5;
+}
+
+.header-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.workspace-select {
+  width: 160px;
 }
 
 .count {
