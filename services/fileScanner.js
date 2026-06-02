@@ -1,7 +1,28 @@
 import fs from 'fs/promises';
 import path from 'path';
 
-const DATA_DIR = path.resolve(process.cwd(), 'data');
+const DATA_ROOT = path.resolve(process.cwd(), 'data');
+
+function getWorkspaceDir(workspace) {
+  return path.join(DATA_ROOT, workspace);
+}
+
+/**
+ * 扫描所有工作区
+ */
+export async function scanWorkspaces() {
+  try {
+    const entries = await fs.readdir(DATA_ROOT, { withFileTypes: true });
+    const workspaces = entries
+      .filter(e => e.isDirectory() && !e.name.startsWith('.'))
+      .map(e => e.name)
+      .sort();
+    return workspaces;
+  } catch (error) {
+    console.error('扫描工作区失败:', error);
+    return [];
+  }
+}
 
 /**
  * 判断是否是项目文件夹（P- 开头）
@@ -69,16 +90,17 @@ async function getRequirementMeta(folderPath, folderName, parentPath = '') {
 /**
  * 扫描所有项目和需求
  */
-export async function scanRequests() {
+export async function scanRequests(workspace) {
   try {
-    const entries = await fs.readdir(DATA_DIR, { withFileTypes: true });
+    const workspaceDir = getWorkspaceDir(workspace);
+    const entries = await fs.readdir(workspaceDir, { withFileTypes: true });
     const folders = entries.filter(e => e.isDirectory() && !e.name.startsWith('.'));
 
     const results = [];
     let totalRequirements = 0;
 
     for (const folder of folders) {
-      const folderPath = path.join(DATA_DIR, folder.name);
+      const folderPath = path.join(workspaceDir, folder.name);
 
       if (isProjectFolder(folder.name)) {
         // 项目文件夹：扫描内部的 S- 需求
@@ -153,7 +175,7 @@ async function scanProject(projectName, projectPath) {
  * 重写 Markdown 中的相对图片路径
  * 将 ![alt](相对路径) 转换为 ![alt](/api/requests/assets/需求ID/相对路径)
  */
-function rewriteImagePaths(content, requestId) {
+function rewriteImagePaths(content, workspace, requestId) {
   // 匹配 Markdown 图片语法: ![alt](src) 或 ![alt](src "title")
   return content.replace(/!\[([^\]]*)\]\(([^)]+)\)/g, (match, alt, src) => {
     // 跳过绝对 URL（http/https）和 data URI
@@ -175,7 +197,7 @@ function rewriteImagePaths(content, requestId) {
     }
 
     // 构建 API 路径
-    const apiPath = `/api/requests/assets/${requestId}/${filePath}`;
+    const apiPath = `/api/${workspace}/requests/assets/${requestId}/${filePath}`;
     return `![${alt}](${apiPath}${title})`;
   });
 }
@@ -183,17 +205,18 @@ function rewriteImagePaths(content, requestId) {
 /**
  * 获取单个需求详情
  */
-export async function getRequestDetail(id) {
+export async function getRequestDetail(workspace, id) {
   // id 可能是 "S-独立需求" 或 "P-项目/S-需求"
   const parts = id.split('/');
+  const workspaceDir = getWorkspaceDir(workspace);
   let folderPath;
 
   if (parts.length === 1) {
     // 独立需求
-    folderPath = path.join(DATA_DIR, parts[0]);
+    folderPath = path.join(workspaceDir, parts[0]);
   } else {
     // 项目内的需求
-    folderPath = path.join(DATA_DIR, ...parts);
+    folderPath = path.join(workspaceDir, ...parts);
   }
 
   try {
@@ -208,7 +231,7 @@ export async function getRequestDetail(id) {
           'utf-8'
         );
         // 重写相对路径的图片引用，使其指向 API 静态资源端点
-        content = rewriteImagePaths(content, id);
+        content = rewriteImagePaths(content, workspace, id);
         return { name: filename, content };
       })
     );
@@ -281,9 +304,10 @@ export async function getRequestDetail(id) {
 /**
  * 获取原型文件路径
  */
-export function getPrototypeFilePath(requestId, filePath) {
+export function getPrototypeFilePath(workspace, requestId, filePath) {
   // requestId 可能是 "S-独立需求" 或 "P-项目/S-需求"
   const parts = requestId.split('/');
+  const workspaceDir = getWorkspaceDir(workspace);
 
   // 移除前导斜杠和 "/原型/" 前缀
   const normalizedPath = filePath
@@ -293,5 +317,5 @@ export function getPrototypeFilePath(requestId, filePath) {
     .join(path.sep);
 
   // 构建完整路径
-  return path.join(DATA_DIR, ...parts, '原型', normalizedPath);
+  return path.join(workspaceDir, ...parts, '原型', normalizedPath);
 }
