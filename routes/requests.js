@@ -16,19 +16,21 @@ function stripPrefix(name) {
 
 const router = express.Router();
 
-// GET /api/requests - 获取所有项目和需求列表
+// GET / - 获取所有项目和需求列表
 router.get('/', async (req, res) => {
   try {
-    const result = await scanRequests();
+    const workspace = req.workspace;
+    const result = await scanRequests(workspace);
     res.json(result);
   } catch (error) {
     res.status(500).json({ error: error.message });
   }
 });
 
-// GET /api/requests/prototype/* - 获取原型文件（必须放在 /* 之前）
+// GET /prototype/* - 获取原型文件（必须放在 /* 之前）
 router.get('/prototype/*', async (req, res) => {
   try {
+    const workspace = req.workspace;
     const fullPath = decodeURIComponent(req.params[0]);
 
     // 路径格式: P-项目/S-需求/原型/文件.html 或 S-需求/原型/文件.html
@@ -40,12 +42,13 @@ router.get('/prototype/*', async (req, res) => {
     const requestId = fullPath.substring(0, prototypeIndex);
     const filePath = fullPath.substring(prototypeIndex);
 
-    const resolvedFullPath = getPrototypeFilePath(requestId, filePath);
+    const resolvedFullPath = getPrototypeFilePath(workspace, requestId, filePath);
 
     // 安全检查：确保路径在原型文件夹内
     const resolvedPath = path.resolve(resolvedFullPath);
     const parts = requestId.split('/');
-    const prototypeBase = path.resolve(process.cwd(), 'data', ...parts, '原型');
+    const dataDir = path.resolve(process.cwd(), 'data', workspace);
+    const prototypeBase = path.resolve(dataDir, ...parts, '原型');
 
     if (!resolvedPath.startsWith(prototypeBase)) {
       return res.status(403).json({ error: '禁止访问' });
@@ -56,10 +59,10 @@ router.get('/prototype/*', async (req, res) => {
       await fs.access(resolvedFullPath);
     } catch {
       // 文件不存在 -> SPA fallback：返回 index.html
-      return servePrototypeHtml(res, requestId, prototypeBase);
+      return servePrototypeHtml(res, workspace, requestId, prototypeBase);
     }
 
-    await servePrototypeFile(res, resolvedFullPath, requestId, filePath);
+    await servePrototypeFile(res, resolvedFullPath, workspace, requestId, filePath);
   } catch (error) {
     res.status(404).json({ error: '文件不存在' });
   }
@@ -80,38 +83,39 @@ function getMimeType(ext) {
   return mimeTypes[ext] || 'application/octet-stream';
 }
 
-function injectHistoryFix(html, prefix, requestId) {
-  const injectScript = `<script>!function(){var P="${prefix}",R="${requestId}",ps=history.pushState.bind(history),rs=history.replaceState.bind(history);document.cookie="proto_ctx="+encodeURIComponent(R)+"; path=/; SameSite=Lax";history.pushState=function(s,t,u){if(u&&typeof u=="string"&&u.indexOf("://")===-1&&u.startsWith("/")&&!u.startsWith(P))u=P+u;return ps(s,t,u)},history.replaceState=function(s,t,u){if(u&&typeof u=="string"&&u.indexOf("://")===-1&&u.startsWith("/")&&!u.startsWith(P))u=P+u;return rs(s,t,u)};var c=0,iv=setInterval(function(){if(++c>500)return clearInterval(iv);try{var a=document.getElementById("app").__vue_app__;a&&a.config.globalProperties.$router&&(clearInterval(iv),a.config.globalProperties.$router.replace("/"))}catch(e){}},10);window.addEventListener("beforeunload",function(){document.cookie="proto_ctx=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT"})}();</script>`;
+function injectHistoryFix(html, prefix, workspace, requestId) {
+  const injectScript = `<script>!function(){var P="${prefix}",R="${requestId}",W="${workspace}",ps=history.pushState.bind(history),rs=history.replaceState.bind(history);document.cookie="proto_ctx="+encodeURIComponent(R)+"; path=/; SameSite=Lax";document.cookie="ws_ctx="+encodeURIComponent(W)+"; path=/; SameSite=Lax";history.pushState=function(s,t,u){if(u&&typeof u=="string"&&u.indexOf("://")===-1&&u.startsWith("/")&&!u.startsWith(P))u=P+u;return ps(s,t,u)},history.replaceState=function(s,t,u){if(u&&typeof u=="string"&&u.indexOf("://")===-1&&u.startsWith("/")&&!u.startsWith(P))u=P+u;return rs(s,t,u)};var c=0,iv=setInterval(function(){if(++c>500)return clearInterval(iv);try{var a=document.getElementById("app").__vue_app__;a&&a.config.globalProperties.$router&&(clearInterval(iv),a.config.globalProperties.$router.replace("/"))}catch(e){}},10);window.addEventListener("beforeunload",function(){document.cookie="proto_ctx=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT";document.cookie="ws_ctx=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT"})}();</script>`;
   html = html.replace(/(src|href)=(["'])\//g, `$1="${prefix}/`);
   html = html.replace(/<head>/i, `<head>${injectScript}`);
   return html;
 }
 
-async function servePrototypeHtml(res, requestId, prototypeBase) {
+async function servePrototypeHtml(res, workspace, requestId, prototypeBase) {
   const indexPath = path.join(prototypeBase, 'index.html');
   const content = await fs.readFile(indexPath, 'utf8');
-  const prefix = `/api/requests/prototype/${requestId}/原型`;
+  const prefix = `/api/${workspace}/requests/prototype/${requestId}/原型`;
   res.set('Content-Type', 'text/html');
-  res.send(injectHistoryFix(content, prefix, requestId));
+  res.send(injectHistoryFix(content, prefix, workspace, requestId));
 }
 
-async function servePrototypeFile(res, resolvedFullPath, requestId, filePath) {
+async function servePrototypeFile(res, resolvedFullPath, workspace, requestId, filePath) {
   const ext = path.extname(filePath).toLowerCase();
   res.set('Content-Type', getMimeType(ext));
 
   if (ext === '.html') {
     const content = await fs.readFile(resolvedFullPath, 'utf8');
-    const prefix = `/api/requests/prototype/${requestId}/原型`;
-    res.send(injectHistoryFix(content, prefix, requestId));
+    const prefix = `/api/${workspace}/requests/prototype/${requestId}/原型`;
+    res.send(injectHistoryFix(content, prefix, workspace, requestId));
   } else {
     const content = await fs.readFile(resolvedFullPath);
     res.send(content);
   }
 }
 
-// GET /api/requests/assets/* - 获取需求文件夹中的静态资源（图片等）
+// GET /assets/* - 获取需求文件夹中的静态资源（图片等）
 router.get('/assets/*', async (req, res) => {
   try {
+    const workspace = req.workspace;
     const fullPath = decodeURIComponent(req.params[0]);
     // fullPath 格式: P-项目/S-需求/图片.png 或 S-需求/图片.png
     const parts = fullPath.split('/');
@@ -120,10 +124,10 @@ router.get('/assets/*', async (req, res) => {
       return res.status(400).json({ error: '无效的资源路径' });
     }
 
-    const filePath = path.resolve(process.cwd(), 'data', ...parts);
+    const filePath = path.resolve(process.cwd(), 'data', workspace, ...parts);
 
     // 安全检查：确保路径在 data 目录内
-    const dataDir = path.resolve(process.cwd(), 'data');
+    const dataDir = path.resolve(process.cwd(), 'data', workspace);
     if (!filePath.startsWith(dataDir + path.sep)) {
       return res.status(403).json({ error: '禁止访问' });
     }
@@ -153,19 +157,20 @@ router.get('/assets/*', async (req, res) => {
   }
 });
 
-// GET /api/requests/download/:id - 下载需求为 zip
+// GET /download/* - 下载需求为 zip
 router.get('/download/*', async (req, res) => {
   try {
+    const workspace = req.workspace;
     const id = decodeURIComponent(req.params[0]);
     const parts = id.split('/');
     let folderPath;
 
     if (parts.length === 1) {
       // 独立需求
-      folderPath = path.join(process.cwd(), 'data', parts[0]);
+      folderPath = path.join(process.cwd(), 'data', workspace, parts[0]);
     } else {
       // 项目内的需求
-      folderPath = path.join(process.cwd(), 'data', ...parts);
+      folderPath = path.join(process.cwd(), 'data', workspace, ...parts);
     }
 
     // 检查文件夹是否存在
@@ -204,12 +209,13 @@ router.get('/download/*', async (req, res) => {
   }
 });
 
-// GET /api/requests/* - 获取单个需求详情（支持 P-xxx/S-xxx 格式）
+// GET /* - 获取单个需求详情（支持 P-xxx/S-xxx 格式）
 router.get('/*', async (req, res) => {
   try {
+    const workspace = req.workspace;
     // 使用 * 通配符捕获整个路径
     const id = decodeURIComponent(req.params[0]);
-    const detail = await getRequestDetail(id);
+    const detail = await getRequestDetail(workspace, id);
     res.json(detail);
   } catch (error) {
     res.status(404).json({ error: error.message });

@@ -3,6 +3,7 @@ import cors from 'cors';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { networkInterfaces } from 'os';
+import { scanWorkspaces } from './services/fileScanner.js';
 import requestRoutes from './routes/requests.js';
 import starRoutes from './routes/stars.js';
 
@@ -13,8 +14,28 @@ const PORT = process.env.PORT || 3456;
 app.use(cors());
 app.use(express.json());
 
+// 工作区列表 API
+app.get('/api/workspaces', async (req, res) => {
+  try {
+    const workspaces = await scanWorkspaces();
+    res.json(workspaces);
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// 工作区路由：注入 workspace 参数
+app.use('/api/:workspace/requests', (req, res, next) => {
+  req.workspace = req.params.workspace;
+  next();
+}, requestRoutes);
+
+app.use('/api/:workspace/stars', (req, res, next) => {
+  req.workspace = req.params.workspace;
+  next();
+}, starRoutes);
+
 // 中间件：拦截原型中 Vite/Vue SPA 的动态资源请求
-// JS 内部使用根路径加载 chunk，需根据 Cookie 或 Referer 判断属于哪个原型
 app.use((req, res, next) => {
   const reqPath = req.path;
   if (!reqPath.startsWith('/assets/') && !reqPath.startsWith('/tinymce/') && reqPath !== '/logo.png') {
@@ -22,26 +43,32 @@ app.use((req, res, next) => {
   }
 
   let requestId = null;
-  // 优先从 Cookie 获取（router.replace 后 Referer 会丢失）
+  let workspace = null;
   const cookieHeader = req.get('Cookie') || '';
   const protoMatch = cookieHeader.match(/proto_ctx=([^;]+)/);
   if (protoMatch) {
     requestId = decodeURIComponent(protoMatch[1]);
   }
-  // 否则从 Referer 获取
+  const wsMatch = cookieHeader.match(/ws_ctx=([^;]+)/);
+  if (wsMatch) {
+    workspace = decodeURIComponent(wsMatch[1]);
+  }
   if (!requestId) {
     const referer = req.get('Referer');
     if (referer) {
       const decoded = decodeURIComponent(referer);
-      const refMatch = decoded.match(/\/api\/requests\/prototype\/(.+?)\/原型\//);
-      if (refMatch) requestId = refMatch[1];
+      const refMatch = decoded.match(/\/api\/([^/]+)\/requests\/prototype\/(.+?)\/原型\//);
+      if (refMatch) {
+        workspace = refMatch[1];
+        requestId = refMatch[2];
+      }
     }
   }
 
-  if (!requestId) return next();
+  if (!requestId || !workspace) return next();
 
   const parts = requestId.split('/');
-  const protoBase = path.resolve(process.cwd(), 'data', ...parts, '原型');
+  const protoBase = path.resolve(process.cwd(), 'data', workspace, ...parts, '原型');
   const filePath = path.resolve(protoBase, reqPath.substring(1));
 
   if (!filePath.startsWith(protoBase + path.sep) && filePath !== protoBase) return next();
@@ -58,15 +85,15 @@ app.use((req, res, next) => {
   });
 });
 
-// API 路由
-app.use('/api/requests', requestRoutes);
-app.use('/api/stars', starRoutes);
-
 // 生产环境：提供静态文件
 if (process.env.NODE_ENV === 'production') {
   app.use(express.static(path.join(__dirname, 'dist')));
 
+  // SPA fallback：排除 API 路径
   app.get('*', (req, res) => {
+    if (req.path.startsWith('/api/')) {
+      return res.status(404).json({ error: 'Not found' });
+    }
     res.sendFile(path.join(__dirname, 'dist', 'index.html'));
   });
 }
