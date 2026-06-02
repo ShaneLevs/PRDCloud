@@ -1,5 +1,6 @@
 import express from 'express';
 import cors from 'cors';
+import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { networkInterfaces } from 'os';
@@ -85,8 +86,9 @@ app.use((req, res, next) => {
   });
 });
 
-// 生产环境：提供静态文件
-if (process.env.NODE_ENV === 'production') {
+// 生产环境：提供静态文件（检测 dist 目录或 NODE_ENV）
+const isProduction = process.env.NODE_ENV === 'production' || fs.existsSync(path.join(__dirname, 'dist', 'index.html'));
+if (isProduction) {
   app.use(express.static(path.join(__dirname, 'dist')));
 
   // SPA fallback：排除 API 路径
