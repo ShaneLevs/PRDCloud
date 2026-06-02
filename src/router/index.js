@@ -5,12 +5,26 @@ import Detail from '../views/Detail.vue';
 const routes = [
   {
     path: '/',
+    name: 'Root',
+    component: Home,
+    beforeEnter: async (to, from, next) => {
+      try {
+        const res = await fetch('/api/workspaces');
+        const workspaces = await res.json();
+        if (workspaces.length > 0) {
+          return next(`/ws/${encodeURIComponent(workspaces[0])}`);
+        }
+      } catch {}
+      next();
+    }
+  },
+  {
+    path: '/ws/:workspace',
     name: 'Home',
     component: Home
   },
   {
-    // 使用正则匹配任意路径，支持 P-xxx/S-xxx 格式
-    path: '/view/:path(.*)',
+    path: '/ws/:workspace/view/:path(.*)',
     name: 'Detail',
     component: Detail
   }
