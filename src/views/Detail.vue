@@ -146,6 +146,8 @@ const showEscTip = ref(false);   // ESC 提示显示状态
 const currentDocIndex = ref(0);
 const currentPrototypePath = ref('');
 
+const currentWorkspace = computed(() => decodeURIComponent(route.params.workspace || ''));
+
 const isAdmin = computed(() => {
   return new URLSearchParams(window.location.search).get('admin') === '1';
 });
@@ -170,8 +172,8 @@ const currentPrototypeName = computed(() => {
 
 const prototypeUrl = computed(() => {
   if (!currentPrototypePath.value) return '';
-  // 路径格式: /api/requests/prototype/P-项目/S-需求/原型/文件.html
-  return `/api/requests/prototype/${route.params.path}${currentPrototypePath.value}`;
+  const ws = encodeURIComponent(currentWorkspace.value);
+  return `/api/${ws}/requests/prototype/${route.params.path}${currentPrototypePath.value}`;
 });
 
 function handlePrototypeChange(path) {
@@ -261,7 +263,7 @@ onMounted(async () => {
   try {
     // 路由参数可能是 "S-独立需求" 或 "P-项目/S-需求"
     const id = route.params.path;
-    request.value = await getRequestDetail(id);
+    request.value = await getRequestDetail(currentWorkspace.value, id);
 
     // 设置默认原型文件（第一个HTML文件）
     if (request.value?.prototypeFiles?.length > 0) {
@@ -307,7 +309,7 @@ function goBack() {
   if (isFullscreen.value) {
     exitFullscreen();
   }
-  let path = '/';
+  let path = `/ws/${encodeURIComponent(currentWorkspace.value)}`;
   if (isAdmin.value) {
     path += '?admin=1';
   }
@@ -348,7 +350,8 @@ function fallbackCopy(text) {
 async function handleDownload() {
   try {
     const id = route.params.path;
-    const url = `/api/requests/download/${id.split('/').map(encodeURIComponent).join('/')}`;
+    const ws = encodeURIComponent(currentWorkspace.value);
+    const url = `/api/${ws}/requests/download/${id.split('/').map(encodeURIComponent).join('/')}`;
 
     const response = await fetch(url);
     if (!response.ok) {
