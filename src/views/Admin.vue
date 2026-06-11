@@ -206,16 +206,16 @@ const columns = [
     width: '40%',
     cell: (hFunc, { row }) => {
       const icon = row.type === 'directory'
-        ? hFunc(FolderIcon, { size: '18px', style: 'margin-right:8px;color:var(--td-warning-color)' })
+        ? hFunc(FolderIcon, { size: '18px', style: { marginRight: '8px', color: 'var(--td-warning-color)' } })
         : null;
       return hFunc('div', {
-        style: 'display:flex;align-items:center;cursor:pointer;',
+        style: { display: 'flex', alignItems: 'center', cursor: 'pointer' },
         onClick: () => {
           if (row.type === 'directory') {
             navigateTo(currentPath.value ? `${currentPath.value}/${row.name}` : row.name);
           }
         }
-      }, [icon, hFunc('span', { style: row.type === 'directory' ? 'color:var(--td-brand-color);font-weight:500' : '' }, row.name)]);
+      }, [icon, hFunc('span', { style: row.type === 'directory' ? { color: 'var(--td-brand-color)', fontWeight: '500' } : {} }, row.name)]);
     }
   },
   { colKey: 'type', title: '类型', width: '10%', cell: (hFunc, { row }) => row.type === 'directory' ? '目录' : `.${row.ext || '文件'}` },
@@ -235,26 +235,26 @@ const columns = [
       if (row.previewable) {
         btns.push(hFunc(BrowseIcon, {
           size: '18px',
-          style: 'cursor:pointer;margin-right:12px;color:var(--td-brand-color)',
+          style: { cursor: 'pointer', marginRight: '12px', color: 'var(--td-brand-color)' },
           onClick: () => openPreview(row)
         }));
       }
       if (row.type === 'file') {
         btns.push(hFunc('a', {
           href: getDownloadUrl(currentPath.value ? `${currentPath.value}/${row.name}` : row.name),
-          style: 'margin-right:12px;color:var(--td-success-color)',
+          style: { marginRight: '12px', color: 'var(--td-success-color)' },
           title: '下载'
         }, [hFunc(DownloadIcon, { size: '18px' })]));
       }
       btns.push(hFunc(DeleteIcon, {
         size: '18px',
-        style: 'cursor:pointer;color:var(--td-error-color)',
+        style: { cursor: 'pointer', color: 'var(--td-error-color)' },
         onClick: () => {
           deleteTarget.value = row;
           showDeleteDialog.value = true;
         }
       }));
-      return hFunc('div', { style: 'display:flex;align-items:center' }, btns);
+      return hFunc('div', { style: { display: 'flex', alignItems: 'center' } }, btns);
     }
   }
 ];
