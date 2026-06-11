@@ -18,8 +18,14 @@
           </span>
         </t-dropdown>
       </div>
-      <div v-if="data.projectCount > 0" class="count">
-        {{ data.projectCount }} 个项目（含 {{ data.requirementCount }} 个需求）
+      <div class="header-right">
+        <div v-if="data.projectCount > 0" class="count">
+          {{ data.projectCount }} 个项目（含 {{ data.requirementCount }} 个需求）
+        </div>
+        <router-link to="/admin" class="admin-link">
+          <SettingIcon size="18px" />
+          <span>管理</span>
+        </router-link>
       </div>
     </header>
 
@@ -188,7 +194,7 @@ import { useRouter, useRoute } from 'vue-router';
 import { getRequests } from '../api/requests.js';
 import { getStars, toggleStar } from '../api/stars.js';
 import { getWorkspaces } from '../api/workspaces.js';
-import { FolderOpenIcon, ChevronRightIcon, ChevronDownIcon, StarIcon, StarFilledIcon } from 'tdesign-icons-vue-next';
+import { FolderOpenIcon, ChevronRightIcon, ChevronDownIcon, StarIcon, StarFilledIcon, SettingIcon } from 'tdesign-icons-vue-next';
 
 const router = useRouter();
 const route = useRoute();
@@ -397,6 +403,27 @@ function formatRelativeTime(time) {
 .count {
   font-size: 14px;
   color: #666;
+}
+
+.header-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.admin-link {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--td-text-color-secondary);
+  text-decoration: none;
+  font-size: 13px;
+  padding: 4px 8px;
+  border-radius: 4px;
+  transition: color 0.2s;
+}
+.admin-link:hover {
+  color: var(--td-brand-color);
 }
 
 /* 主内容 */
