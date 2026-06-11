@@ -102,7 +102,7 @@ import { ref, computed, watch, nextTick, onMounted } from 'vue';
 import { marked } from 'marked';
 import mermaid from 'mermaid';
 import { ChevronUpIcon, ChevronDownIcon, FileCopyIcon, CheckCircleIcon } from 'tdesign-icons-vue-next';
-import { MessagePlugin } from 'tdesign-vue-next';
+import { MessagePlugin, Tooltip as TTooltip } from 'tdesign-vue-next';
 
 const props = defineProps({
   content: {
@@ -143,11 +143,12 @@ function handleAnchorClick(e) {
   // 滚动到标题
   scrollToHeading(headingId);
 
-  // 复制链接到剪贴板（去掉 admin 参数）
+  // 复制链接到剪贴板（保留 doc 参数，去掉 admin 参数）
   const searchParams = new URLSearchParams(window.location.search);
   searchParams.delete('admin');
+  searchParams.set('doc', String(props.modelValue));
   const search = searchParams.toString();
-  const url = window.location.origin + window.location.pathname + (search ? '?' + search : '') + `#${headingId}`;
+  const url = window.location.origin + window.location.pathname + '?' + search + `#${headingId}`;
   if (navigator.clipboard) {
     navigator.clipboard.writeText(url).then(() => {
       MessagePlugin.success('链接已复制');
@@ -311,7 +312,7 @@ function addHeadingIds(html) {
   let idx = 0;
   let result = html.replace(/<h([1-4])>([^<]+)<\/h[1-4]>/g, (match, level, text) => {
     const id = `heading-${idx++}`;
-    return `<h${level} id="${id}" class="heading-anchor"><a class="anchor-link" href="#${id}" data-heading-id="${id}">#</a>${text}</h${level}>`;
+    return `<h${level} id="${id}" class="heading-anchor"><a class="anchor-link" href="#${id}" data-heading-id="${id}" title="复制链接">#</a>${text}</h${level}>`;
   });
   // 为表格包裹滚动容器
   result = result.replace(/<table>/g, '<div class="table-scroll"><table>');
@@ -639,9 +640,10 @@ watch(() => props.content, async () => {
   width: 1.2em;
   text-decoration: none;
   color: #4f46e5;
-  opacity: 0;
+  opacity: 0.5;
   transition: opacity 0.2s;
   font-weight: 400;
+  cursor: pointer;
 }
 
 .markdown-viewer :deep(.heading-anchor:hover .anchor-link) {
@@ -650,6 +652,7 @@ watch(() => props.content, async () => {
 
 .markdown-viewer :deep(.anchor-link:hover) {
   text-decoration: none;
+  opacity: 1;
 }
 
 .markdown-viewer :deep(p) {

@@ -1,18 +1,20 @@
-FROM node:18-alpine
-
+# Stage 1: Build frontend
+FROM node:20-alpine AS build
 WORKDIR /app
-
-# 安装依赖
 COPY package*.json ./
-RUN npm install
-
-# 复制源码并构建
+RUN npm ci
 COPY . .
 RUN npm run build
 
-# 暴露端口
-EXPOSE 3456
-
-# 启动服务（Linux 需用标准方式设置环境变量）
+# Stage 2: Production
+FROM node:20-alpine
+WORKDIR /app
+COPY package*.json ./
+RUN npm ci --omit=dev
+COPY server.js ./
+COPY routes/ ./routes/
+COPY services/ ./services/
+COPY --from=build /app/dist ./dist
 ENV NODE_ENV=production
+EXPOSE 3456
 CMD ["node", "server.js"]

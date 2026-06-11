@@ -87,18 +87,21 @@
               </t-radio-button>
             </t-radio-group>
             <!-- 全屏按钮 -->
-            <t-button class="fullscreen-toggle" variant="outline" size="small" @click="toggleFullscreen" title="全屏预览">
-              ⛶
-            </t-button>
+            <TTooltip content="全屏预览" placement="top">
+              <t-button class="fullscreen-toggle" variant="outline" size="small" @click="toggleFullscreen">
+                ⛶
+              </t-button>
+            </TTooltip>
+            <!-- 复制原型链接按钮 -->
+            <TTooltip content="复制原型全屏链接" placement="top">
+              <t-button class="copy-proto-link" variant="outline" size="small" @click="handleCopyProtoLink">
+                <template #icon><LinkIcon /></template>
+              </t-button>
+            </TTooltip>
           </div>
           <!-- 原型查看器 -->
           <div class="prototype-content" :class="{ 'fullscreen': isFullscreen }">
             <PrototypeViewer :src="prototypeUrl" />
-
-            <!-- ESC 提示（全屏时短暂显示） -->
-            <div v-if="showEscTip" class="esc-tip">
-              ESC 退出全屏
-            </div>
           </div>
         </div>
         <t-empty v-else-if="viewMode !== 'doc'" description="暂无原型" />
@@ -120,8 +123,8 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { ChevronLeftIcon, FileIcon, DesktopIcon, ViewModuleIcon, ShareIcon, DownloadIcon } from 'tdesign-icons-vue-next';
-import { MessagePlugin } from 'tdesign-vue-next';
+import { ChevronLeftIcon, FileIcon, DesktopIcon, ViewModuleIcon, ShareIcon, DownloadIcon, LinkIcon } from 'tdesign-icons-vue-next';
+import { MessagePlugin, Tooltip as TTooltip } from 'tdesign-vue-next';
 import { getRequestDetail } from '../api/requests.js';
 import MarkdownViewer from '../components/MarkdownViewer.vue';
 import PrototypeViewer from '../components/PrototypeViewer.vue';
@@ -142,7 +145,6 @@ const request = ref(null);
 const loading = ref(true);
 const viewMode = ref('split'); // 'doc' | 'prototype' | 'split'
 const isFullscreen = ref(false); // 全屏沉浸模式状态
-const showEscTip = ref(false);   // ESC 提示显示状态
 const currentDocIndex = ref(0);
 const currentPrototypePath = ref('');
 
@@ -180,32 +182,14 @@ function handlePrototypeChange(path) {
   currentPrototypePath.value = path;
 }
 
-// 全屏模式 ESC 提示定时器
-let escTipTimeout = null;
-
 // 全屏模式切换
 function toggleFullscreen() {
   isFullscreen.value = !isFullscreen.value;
-  if (isFullscreen.value) {
-    // 进入全屏时显示 ESC 提示
-    showEscTip.value = true;
-    // 清除已存在的定时器，防止快速切换导致的竞态条件
-    if (escTipTimeout) clearTimeout(escTipTimeout);
-    escTipTimeout = setTimeout(() => {
-      showEscTip.value = false;
-      escTipTimeout = null;
-    }, 2000);
-  }
 }
 
 // 退出全屏
 function exitFullscreen() {
   isFullscreen.value = false;
-  showEscTip.value = false;
-  if (escTipTimeout) {
-    clearTimeout(escTipTimeout);
-    escTipTimeout = null;
-  }
 }
 
 // 键盘事件处理
@@ -256,6 +240,12 @@ watch(viewMode, (newMode) => {
   }
 });
 
+// 文档切换时同步 URL query 参数（不影响历史记录）
+watch(currentDocIndex, (newIndex) => {
+  const query = { ...route.query, doc: String(newIndex) };
+  router.replace({ query });
+});
+
 onMounted(async () => {
   // 添加键盘事件监听
   document.addEventListener('keydown', handleKeydown);
@@ -270,17 +260,37 @@ onMounted(async () => {
       currentPrototypePath.value = request.value.prototypeFiles[0].path;
     }
 
-    // 设置默认文档：优先选择名字包含"需求文档"的，否则使用第一个
+    // 设置默认文档：优先从 URL 读取 ?doc=N，其次选择名字包含"需求文档"的，否则使用第一个
     if (request.value?.docList?.length > 0) {
-      const xuqiuIndex = request.value.docList.findIndex(doc => doc.name.includes('需求文档'));
-      currentDocIndex.value = xuqiuIndex >= 0 ? xuqiuIndex : 0;
+      const docParam = parseInt(route.query.doc, 10);
+      if (!isNaN(docParam) && docParam >= 0 && docParam < request.value.docList.length) {
+        currentDocIndex.value = docParam;
+      } else {
+        const xuqiuIndex = request.value.docList.findIndex(doc => doc.name.includes('需求文档'));
+        currentDocIndex.value = xuqiuIndex >= 0 ? xuqiuIndex : 0;
+      }
     }
 
     // 智能切换：根据内容类型选择默认视图
     const hasDoc = request.value?.hasDoc || request.value?.docList?.length > 0;
     const hasPrototype = request.value?.hasPrototype || request.value?.prototypeFiles?.length > 0;
 
-    if (hasDoc) {
+    // 读取 URL 参数，支持直接打开原型全屏链接
+    const urlView = route.query.view;
+    const urlProto = route.query.proto;
+    const urlFullscreen = route.query.fullscreen === '1';
+
+    if (urlView === 'prototype' && hasPrototype) {
+      viewMode.value = 'prototype';
+      // 选择指定的原型文件
+      if (urlProto && request.value.prototypeFiles.some(f => f.path === urlProto)) {
+        currentPrototypePath.value = urlProto;
+      }
+      // 自动全屏
+      if (urlFullscreen) {
+        isFullscreen.value = true;
+      }
+    } else if (hasDoc) {
       // 有文档时，默认使用文档视图
       viewMode.value = 'doc';
     } else if (hasPrototype) {
@@ -297,11 +307,6 @@ onMounted(async () => {
 onUnmounted(() => {
   // 移除键盘事件监听
   document.removeEventListener('keydown', handleKeydown);
-  // 清理定时器，防止内存泄漏
-  if (escTipTimeout) {
-    clearTimeout(escTipTimeout);
-    escTipTimeout = null;
-  }
 });
 
 function goBack() {
@@ -323,6 +328,28 @@ function handleShare() {
   if (navigator.clipboard) {
     navigator.clipboard.writeText(url).then(() => {
       MessagePlugin.success('链接已复制');
+    }).catch(() => {
+      fallbackCopy(url);
+    });
+  } else {
+    fallbackCopy(url);
+  }
+}
+
+// 复制原型全屏链接
+function handleCopyProtoLink() {
+  const basePath = window.location.pathname;
+  const params = new URLSearchParams();
+  params.set('view', 'prototype');
+  if (currentPrototypePath.value) {
+    params.set('proto', currentPrototypePath.value);
+  }
+  params.set('fullscreen', '1');
+  const url = window.location.origin + basePath + '?' + params.toString();
+
+  if (navigator.clipboard) {
+    navigator.clipboard.writeText(url).then(() => {
+      MessagePlugin.success('原型全屏链接已复制');
     }).catch(() => {
       fallbackCopy(url);
     });
@@ -577,6 +604,9 @@ async function handleDownload() {
   .fullscreen-toggle {
     display: none;
   }
+  .copy-proto-link {
+    display: none;
+  }
 }
 
 /* 全屏模式：隐藏顶栏和选择栏 */
@@ -606,28 +636,6 @@ async function handleDownload() {
 
 .prototype-panel.fullscreen .prototype-content {
   height: 100%;
-}
-
-/* ESC 提示 */
-.esc-tip {
-  position: absolute;
-  top: 20px;
-  left: 50%;
-  transform: translateX(-50%);
-  background: rgba(79, 70, 229, 0.9);
-  color: white;
-  padding: 8px 16px;
-  border-radius: 6px;
-  font-size: 14px;
-  z-index: 110;
-  animation: fadeInOut 2s ease;
-}
-
-@keyframes fadeInOut {
-  0% { opacity: 0; }
-  10% { opacity: 1; }
-  80% { opacity: 1; }
-  100% { opacity: 0; }
 }
 
 /* 全屏按钮 */

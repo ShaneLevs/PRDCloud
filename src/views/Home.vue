@@ -4,7 +4,7 @@
     <header class="header">
       <div class="header-left">
         <div class="brand">
-          <CollectionIcon size="24px" />
+          <img src="/logo.png" alt="Logo" class="logo" />
           <span>PRD Cloud</span>
         </div>
         <t-dropdown
@@ -53,7 +53,7 @@
               <div class="card-main">
                 <h3 class="name">
                   {{ stripPrefix(req.name) }}
-                  <t-tag theme="primary" variant="light" size="small">需求</t-tag>
+                  <t-tag theme="primary" size="small">需求</t-tag>
                 </h3>
                 <div class="card-bottom">
                   <div class="tags">
@@ -105,7 +105,7 @@
                 <div class="card-main">
                   <h3 class="name">
                     {{ stripPrefix(item.name) }}
-                    <t-tag theme="primary" variant="light" size="small">需求</t-tag>
+                    <t-tag theme="primary" size="small">需求</t-tag>
                   </h3>
                   <div class="card-bottom">
                     <div class="tags">
@@ -153,12 +153,12 @@
           <div class="req-card-main">
             <h4 class="req-name">
                 {{ stripPrefix(req.name) }}
-                <t-tag theme="primary" variant="light" size="small">需求</t-tag>
+                <t-tag theme="primary" size="small">需求</t-tag>
               </h4>
             <div class="req-meta">
               <div class="req-tags">
-                <t-tag v-if="req.hasDoc" theme="primary" variant="light" size="small">文档</t-tag>
-                <t-tag v-if="req.hasPrototype" theme="success" variant="light" size="small">原型</t-tag>
+                <t-tag v-if="req.hasDoc" theme="primary" variant="light" size="small">文档 {{ req.docList.length }}</t-tag>
+                <t-tag v-if="req.hasPrototype" theme="success" variant="light" size="small">原型 {{ req.prototypeCount || 0 }}</t-tag>
               </div>
               <div class="req-actions">
                 <span class="time">{{ formatRelativeTime(req.updateTime) }}</span>
@@ -188,7 +188,7 @@ import { useRouter, useRoute } from 'vue-router';
 import { getRequests } from '../api/requests.js';
 import { getStars, toggleStar } from '../api/stars.js';
 import { getWorkspaces } from '../api/workspaces.js';
-import { CollectionIcon, FolderOpenIcon, ChevronRightIcon, ChevronDownIcon, StarIcon, StarFilledIcon } from 'tdesign-icons-vue-next';
+import { FolderOpenIcon, ChevronRightIcon, ChevronDownIcon, StarIcon, StarFilledIcon } from 'tdesign-icons-vue-next';
 
 const router = useRouter();
 const route = useRoute();
@@ -364,8 +364,10 @@ function formatRelativeTime(time) {
   color: #1a1a1a;
 }
 
-.brand :deep(.t-icon) {
-  color: #4f46e5;
+.logo {
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
 }
 
 .header-left {

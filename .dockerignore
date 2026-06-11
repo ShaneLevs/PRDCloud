@@ -1,6 +1,11 @@
 node_modules
 dist
+data
 .git
-*.md
-!README.md
-.claude
+.gitignore
+*.log
+.DS_Store
+*.bat
+.playwright-mcp/
+.superpowers/
+.claude/
