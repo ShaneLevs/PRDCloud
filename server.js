@@ -7,6 +7,9 @@ import { networkInterfaces } from 'os';
 import { scanWorkspaces } from './services/fileScanner.js';
 import requestRoutes from './routes/requests.js';
 import starRoutes from './routes/stars.js';
+import mcpRoutes from './routes/mcp.js';
+import adminRoutes from './routes/admin.js';
+import multer from 'multer';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -35,6 +38,49 @@ app.use('/api/:workspace/stars', (req, res, next) => {
   req.workspace = req.params.workspace;
   next();
 }, starRoutes);
+
+// MCP 路由：注入 workspace 参数
+app.use('/mcp/:workspace', (req, res, next) => {
+  req.workspace = req.params.workspace;
+  next();
+}, mcpRoutes);
+
+// Admin 文件管理路由
+app.use('/api/admin', adminRoutes);
+
+// Admin 文件上传端点
+const upload = multer({
+  dest: path.join(__dirname, '.tmp-uploads'),
+  limits: { fileSize: 50 * 1024 * 1024 }
+});
+app.post('/api/admin/files/upload', upload.array('files', 20), async (req, res) => {
+  try {
+    const relativePath = req.body.path || '';
+    const targetDir = path.resolve(process.cwd(), 'data', relativePath);
+    const dataRoot = path.resolve(process.cwd(), 'data');
+    if (!targetDir.startsWith(dataRoot + path.sep) && targetDir !== dataRoot) {
+      if (req.files) { for (const file of req.files) { try { await fs.promises.unlink(file.path); } catch {} } }
+      return res.status(403).json({ error: '禁止访问：路径越界' });
+    }
+    try {
+      const stat = await fs.promises.stat(targetDir);
+      if (!stat.isDirectory()) return res.status(400).json({ error: '目标路径不是目录' });
+    } catch {
+      return res.status(400).json({ error: '目标目录不存在' });
+    }
+    const results = [];
+    for (const file of req.files) {
+      const targetPath = path.join(targetDir, file.originalname);
+      if (!targetPath.startsWith(dataRoot + path.sep)) { try { await fs.promises.unlink(file.path); } catch {} continue; }
+      await fs.promises.rename(file.path, targetPath);
+      results.push({ name: file.originalname, size: file.size });
+    }
+    res.json({ success: true, path: relativePath, files: results });
+  } catch (error) {
+    if (req.files) { for (const file of req.files) { try { await fs.promises.unlink(file.path); } catch {} } }
+    res.status(500).json({ error: error.message });
+  }
+});
 
 // 中间件：拦截原型中 Vite/Vue SPA 的动态资源请求
 app.use((req, res, next) => {
@@ -91,9 +137,9 @@ const isProduction = process.env.NODE_ENV === 'production' || fs.existsSync(path
 if (isProduction) {
   app.use(express.static(path.join(__dirname, 'dist')));
 
-  // SPA fallback：排除 API 路径
+  // SPA fallback：排除 API 和 MCP 路径
   app.get('*', (req, res) => {
-    if (req.path.startsWith('/api/')) {
+    if (req.path.startsWith('/api/') || req.path.startsWith('/mcp/')) {
       return res.status(404).json({ error: 'Not found' });
     }
     res.sendFile(path.join(__dirname, 'dist', 'index.html'));

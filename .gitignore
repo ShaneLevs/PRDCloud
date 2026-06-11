@@ -8,3 +8,4 @@ data/*
 # IDE and tools
 .playwright-mcp/
 .superpowers/
+.tmp-uploads/
