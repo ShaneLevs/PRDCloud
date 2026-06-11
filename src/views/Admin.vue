@@ -1,0 +1,560 @@
+<template>
+  <div class="admin-page">
+    <!-- 顶部栏 -->
+    <header class="admin-header">
+      <div class="header-left">
+        <div class="brand" @click="$router.push('/')">
+          <img src="/logo.png" alt="Logo" class="logo" />
+          <span>PRD Cloud</span>
+        </div>
+        <span class="page-title">文件管理</span>
+      </div>
+    </header>
+
+    <!-- 主体 -->
+    <div class="admin-body">
+      <!-- 左侧文件树 -->
+      <aside class="file-tree-panel">
+        <div class="tree-header">
+          <FolderIcon size="18px" />
+          <span>工作区</span>
+        </div>
+        <t-tree
+          :data="treeData"
+          :expand-on-click-node="false"
+          hover
+          transition
+          @expand="handleTreeExpand"
+          @click="handleTreeNodeClick"
+        />
+      </aside>
+
+      <!-- 右侧文件列表 -->
+      <main class="file-list-panel">
+        <!-- 面包屑 -->
+        <div class="breadcrumb-bar">
+          <t-breadcrumb :max-item-width="200">
+            <t-breadcrumb-item @click="navigateTo('')">
+              <HomeIcon size="16px" /> 根目录
+            </t-breadcrumb-item>
+            <t-breadcrumb-item
+              v-for="(segment, index) in pathSegments"
+              :key="index"
+              @click="navigateTo(segment.path)"
+            >
+              {{ segment.name }}
+            </t-breadcrumb-item>
+          </t-breadcrumb>
+        </div>
+
+        <!-- 操作栏 -->
+        <div class="action-bar">
+          <t-button theme="primary" @click="showUploadDialog = true">
+            <UploadIcon size="16px" /> 上传文件
+          </t-button>
+          <t-button theme="default" @click="showMkdirDialog = true">
+            <FolderAddIcon size="16px" /> 新建文件夹
+          </t-button>
+        </div>
+
+        <!-- 加载中 -->
+        <div v-if="loading" class="loading-state">
+          <t-loading size="large" text="加载中..." />
+        </div>
+
+        <!-- 空状态 -->
+        <div v-else-if="fileList.length === 0" class="empty-state">
+          <FolderOpenIcon size="48px" />
+          <p>此目录为空</p>
+        </div>
+
+        <!-- 文件表格 -->
+        <t-table
+          v-else
+          :data="fileList"
+          :columns="columns"
+          row-key="name"
+          hover
+          stripe
+          class="file-table"
+        />
+      </main>
+    </div>
+
+    <!-- 删除确认对话框 -->
+    <t-dialog
+      v-model:visible="showDeleteDialog"
+      header="确认删除"
+      :body="deleteDialogBody"
+      :confirm-btn="{ content: '删除', theme: 'danger' }"
+      @confirm="confirmDelete"
+    />
+
+    <!-- 上传对话框 -->
+    <t-dialog v-model:visible="showUploadDialog" header="上传文件" :confirm-btn="null" :cancel-btn="null" :width="600">
+      <div class="upload-content">
+        <p class="upload-target">上传到：{{ currentPath || '根目录' }}</p>
+        <t-upload
+          v-model="uploadFileList"
+          theme="file"
+          multiple
+          :auto-upload="false"
+          :size-limit="{ size: 50, unit: 'MB' }"
+          @change="handleUploadChange"
+        />
+        <t-button
+          theme="primary"
+          :disabled="uploadFileList.length === 0"
+          :loading="uploading"
+          @click="doUpload"
+          class="upload-btn"
+        >
+          开始上传
+        </t-button>
+      </div>
+    </t-dialog>
+
+    <!-- 新建文件夹对话框 -->
+    <t-dialog
+      v-model:visible="showMkdirDialog"
+      header="新建文件夹"
+      :confirm-btn="{ content: '创建', theme: 'primary', loading: mkdirLoading }"
+      @confirm="doMkdir"
+    >
+      <t-input v-model="newFolderName" placeholder="请输入文件夹名称" clearable />
+    </t-dialog>
+
+    <!-- 文本预览抽屉 -->
+    <t-drawer
+      v-model:visible="showPreviewDrawer"
+      :header="previewFileInfo?.name || '文件预览'"
+      :size="700"
+      placement="right"
+      class="preview-drawer"
+    >
+      <div v-if="previewLoading" class="preview-loading">
+        <t-loading size="large" text="加载中..." />
+      </div>
+      <div v-else-if="previewFileInfo?.ext === 'md'" class="preview-md">
+        <MarkdownViewer :content="previewContent" />
+      </div>
+      <div v-else class="preview-text">
+        <pre><code>{{ previewContent }}</code></pre>
+      </div>
+    </t-drawer>
+  </div>
+</template>
+
+<script setup>
+import { ref, computed, onMounted, h } from 'vue';
+import { MessagePlugin } from 'tdesign-vue-next';
+import {
+  FolderIcon, FolderOpenIcon, HomeIcon,
+  UploadIcon, FolderAddIcon,
+  DeleteIcon, DownloadIcon, BrowseIcon
+} from 'tdesign-icons-vue-next';
+import { listFiles, getDownloadUrl, previewFile, uploadFiles as uploadApi, deleteFile, createFolder } from '../api/admin.js';
+import MarkdownViewer from '../components/MarkdownViewer.vue';
+
+// 状态
+const loading = ref(false);
+const currentPath = ref('');
+const fileList = ref([]);
+const treeData = ref([]);
+
+// 删除
+const showDeleteDialog = ref(false);
+const deleteTarget = ref(null);
+const deleteDialogBody = computed(() => {
+  if (!deleteTarget.value) return '';
+  const name = deleteTarget.value.name;
+  const isDir = deleteTarget.value.type === 'directory';
+  return `确定要删除「${name}」吗？${isDir ? '目录下所有文件将一并删除，' : ''}此操作不可恢复。`;
+});
+
+// 上传
+const showUploadDialog = ref(false);
+const uploadFileList = ref([]);
+const uploading = ref(false);
+
+// 新建文件夹
+const showMkdirDialog = ref(false);
+const newFolderName = ref('');
+const mkdirLoading = ref(false);
+
+// 预览
+const showPreviewDrawer = ref(false);
+const previewLoading = ref(false);
+const previewContent = ref('');
+const previewFileInfo = ref(null);
+
+// 面包屑
+const pathSegments = computed(() => {
+  if (!currentPath.value) return [];
+  const parts = currentPath.value.split('/');
+  return parts.map((name, index) => ({
+    name,
+    path: parts.slice(0, index + 1).join('/')
+  }));
+});
+
+// 表格列
+const columns = [
+  {
+    colKey: 'name',
+    title: '名称',
+    width: '40%',
+    cell: (hFunc, { row }) => {
+      const icon = row.type === 'directory'
+        ? hFunc(FolderIcon, { size: '18px', style: 'margin-right:8px;color:var(--td-warning-color)' })
+        : null;
+      return hFunc('div', {
+        style: 'display:flex;align-items:center;cursor:pointer;',
+        onClick: () => {
+          if (row.type === 'directory') {
+            navigateTo(currentPath.value ? `${currentPath.value}/${row.name}` : row.name);
+          }
+        }
+      }, [icon, hFunc('span', { style: row.type === 'directory' ? 'color:var(--td-brand-color);font-weight:500' : '' }, row.name)]);
+    }
+  },
+  { colKey: 'type', title: '类型', width: '10%', cell: (hFunc, { row }) => row.type === 'directory' ? '目录' : `.${row.ext || '文件'}` },
+  { colKey: 'sizeFormatted', title: '大小', width: '12%' },
+  {
+    colKey: 'updateTime',
+    title: '修改时间',
+    width: '20%',
+    cell: (hFunc, { row }) => new Date(row.updateTime).toLocaleString('zh-CN')
+  },
+  {
+    colKey: 'actions',
+    title: '操作',
+    width: '18%',
+    cell: (hFunc, { row }) => {
+      const btns = [];
+      if (row.previewable) {
+        btns.push(hFunc(BrowseIcon, {
+          size: '18px',
+          style: 'cursor:pointer;margin-right:12px;color:var(--td-brand-color)',
+          onClick: () => openPreview(row)
+        }));
+      }
+      if (row.type === 'file') {
+        btns.push(hFunc('a', {
+          href: getDownloadUrl(currentPath.value ? `${currentPath.value}/${row.name}` : row.name),
+          style: 'margin-right:12px;color:var(--td-success-color)',
+          title: '下载'
+        }, [hFunc(DownloadIcon, { size: '18px' })]));
+      }
+      btns.push(hFunc(DeleteIcon, {
+        size: '18px',
+        style: 'cursor:pointer;color:var(--td-error-color)',
+        onClick: () => {
+          deleteTarget.value = row;
+          showDeleteDialog.value = true;
+        }
+      }));
+      return hFunc('div', { style: 'display:flex;align-items:center' }, btns);
+    }
+  }
+];
+
+// 加载文件列表
+async function loadFileList(relativePath = '') {
+  loading.value = true;
+  try {
+    const result = await listFiles(relativePath);
+    fileList.value = result.items;
+    currentPath.value = relativePath;
+  } catch (error) {
+    MessagePlugin.error(error.message);
+  } finally {
+    loading.value = false;
+  }
+}
+
+// 导航到路径
+function navigateTo(relativePath) {
+  loadFileList(relativePath);
+}
+
+// 初始化工作区树
+async function initTree() {
+  try {
+    const res = await fetch('/api/workspaces');
+    const workspaces = await res.json();
+    treeData.value = workspaces.map(ws => ({
+      value: ws,
+      label: ws,
+      children: []
+    }));
+  } catch (error) {
+    MessagePlugin.error('获取工作区列表失败');
+  }
+}
+
+// 树节点展开（懒加载子节点）
+async function handleTreeExpand({ node }) {
+  if (node.children && node.children.length > 0) return;
+  try {
+    const result = await listFiles(node.value);
+    const dirItems = result.items.filter(i => i.type === 'directory');
+    node.children = dirItems.map(item => ({
+      value: `${node.value}/${item.name}`,
+      label: item.name,
+      children: []
+    }));
+  } catch (error) {
+    MessagePlugin.error(error.message);
+  }
+}
+
+// 树节点点击
+function handleTreeNodeClick({ node }) {
+  loadFileList(node.value);
+}
+
+// 删除确认
+async function confirmDelete() {
+  if (!deleteTarget.value) return;
+  const fullPath = currentPath.value ? `${currentPath.value}/${deleteTarget.value.name}` : deleteTarget.value.name;
+  try {
+    await deleteFile(fullPath);
+    MessagePlugin.success('删除成功');
+    loadFileList(currentPath.value);
+  } catch (error) {
+    MessagePlugin.error(error.message);
+  }
+  deleteTarget.value = null;
+}
+
+// 上传
+function handleUploadChange(files) {
+  uploadFileList.value = files;
+}
+
+async function doUpload() {
+  if (uploadFileList.value.length === 0) return;
+  uploading.value = true;
+  try {
+    const rawFiles = uploadFileList.value.map(f => f.raw).filter(Boolean);
+    if (rawFiles.length === 0) {
+      MessagePlugin.warning('没有选择文件');
+      return;
+    }
+    await uploadApi(currentPath.value, rawFiles);
+    MessagePlugin.success('上传成功');
+    showUploadDialog.value = false;
+    uploadFileList.value = [];
+    loadFileList(currentPath.value);
+  } catch (error) {
+    MessagePlugin.error(error.message);
+  } finally {
+    uploading.value = false;
+  }
+}
+
+// 新建文件夹
+async function doMkdir() {
+  if (!newFolderName.value.trim()) {
+    MessagePlugin.warning('请输入文件夹名称');
+    return;
+  }
+  mkdirLoading.value = true;
+  try {
+    await createFolder(currentPath.value, newFolderName.value.trim());
+    MessagePlugin.success('创建成功');
+    showMkdirDialog.value = false;
+    newFolderName.value = '';
+    loadFileList(currentPath.value);
+  } catch (error) {
+    MessagePlugin.error(error.message);
+  } finally {
+    mkdirLoading.value = false;
+  }
+}
+
+// 预览
+async function openPreview(row) {
+  const fullPath = currentPath.value ? `${currentPath.value}/${row.name}` : row.name;
+  showPreviewDrawer.value = true;
+  previewLoading.value = true;
+  previewFileInfo.value = row;
+  previewContent.value = '';
+  try {
+    const result = await previewFile(fullPath);
+    previewContent.value = result.content;
+    previewFileInfo.value = { ...row, ext: result.ext, name: result.name };
+  } catch (error) {
+    MessagePlugin.error(error.message);
+    showPreviewDrawer.value = false;
+  } finally {
+    previewLoading.value = false;
+  }
+}
+
+onMounted(() => {
+  initTree();
+  loadFileList();
+});
+</script>
+
+<style scoped>
+.admin-page {
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--td-bg-color-container);
+}
+
+.admin-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 24px;
+  background: var(--td-bg-color-container-hover);
+  border-bottom: 1px solid var(--td-border-level-1-color);
+}
+
+.header-left {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 16px;
+  color: var(--td-text-color-primary);
+}
+
+.logo {
+  width: 28px;
+  height: 28px;
+}
+
+.page-title {
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--td-brand-color);
+  padding-left: 16px;
+  border-left: 2px solid var(--td-brand-color);
+}
+
+.admin-body {
+  flex: 1;
+  display: flex;
+  overflow: hidden;
+}
+
+.file-tree-panel {
+  width: 240px;
+  min-width: 180px;
+  border-right: 1px solid var(--td-border-level-1-color);
+  background: var(--td-bg-color-container-hover);
+  overflow-y: auto;
+}
+
+.tree-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px;
+  font-weight: 500;
+  color: var(--td-text-color-secondary);
+  border-bottom: 1px solid var(--td-border-level-1-color);
+}
+
+.file-list-panel {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.breadcrumb-bar {
+  padding: 12px 20px;
+  border-bottom: 1px solid var(--td-border-level-1-color);
+}
+
+.action-bar {
+  display: flex;
+  gap: 8px;
+  padding: 12px 20px;
+  border-bottom: 1px solid var(--td-border-level-1-color);
+}
+
+.loading-state,
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+  color: var(--td-text-color-disabled);
+  gap: 12px;
+}
+
+.file-table {
+  flex: 1;
+  overflow: auto;
+}
+
+.upload-content {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.upload-target {
+  color: var(--td-text-color-secondary);
+  font-size: 13px;
+}
+
+.upload-btn {
+  align-self: flex-end;
+  margin-top: 8px;
+}
+
+.preview-drawer :deep(.t-drawer__body) {
+  padding: 0;
+}
+
+.preview-loading {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  height: 200px;
+}
+
+.preview-md {
+  padding: 16px;
+  overflow-y: auto;
+  height: 100%;
+}
+
+.preview-text {
+  padding: 16px;
+  overflow: auto;
+  height: 100%;
+}
+
+.preview-text pre {
+  margin: 0;
+  padding: 0;
+  background: transparent;
+}
+
+.preview-text code {
+  font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
+  font-size: 13px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-all;
+  color: var(--td-text-color-primary);
+}
+</style>
