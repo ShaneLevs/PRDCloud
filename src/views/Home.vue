@@ -22,7 +22,7 @@
         <div v-if="data.projectCount > 0" class="count">
           {{ data.projectCount }} 个项目（含 {{ data.requirementCount }} 个需求）
         </div>
-        <router-link to="/admin" class="admin-link">
+        <router-link v-if="isAdmin" to="/admin" class="admin-link">
           <SettingIcon size="18px" />
           <span>管理</span>
         </router-link>
