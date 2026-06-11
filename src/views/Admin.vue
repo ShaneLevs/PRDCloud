@@ -124,24 +124,6 @@
       <t-input v-model="newFolderName" placeholder="请输入文件夹名称" clearable />
     </t-dialog>
 
-    <!-- 文本预览抽屉 -->
-    <t-drawer
-      v-model:visible="showPreviewDrawer"
-      :header="previewFileInfo?.name || '文件预览'"
-      :size="700"
-      placement="right"
-      class="preview-drawer"
-    >
-      <div v-if="previewLoading" class="preview-loading">
-        <t-loading size="large" text="加载中..." />
-      </div>
-      <div v-else-if="previewFileInfo?.ext === 'md'" class="preview-md">
-        <MarkdownViewer :content="previewContent" />
-      </div>
-      <div v-else class="preview-text">
-        <pre><code>{{ previewContent }}</code></pre>
-      </div>
-    </t-drawer>
   </div>
 </template>
 
@@ -153,8 +135,7 @@ import {
   UploadIcon, FolderAddIcon,
   DeleteIcon, DownloadIcon, BrowseIcon
 } from 'tdesign-icons-vue-next';
-import { listFiles, getDownloadUrl, previewFile, uploadFiles as uploadApi, deleteFile, createFolder } from '../api/admin.js';
-import MarkdownViewer from '../components/MarkdownViewer.vue';
+import { listFiles, getDownloadUrl, previewFile as previewFileApi, uploadFiles as uploadApi, deleteFile, createFolder } from '../api/admin.js';
 
 // 状态
 const loading = ref(false);
@@ -181,12 +162,6 @@ const uploading = ref(false);
 const showMkdirDialog = ref(false);
 const newFolderName = ref('');
 const mkdirLoading = ref(false);
-
-// 预览
-const showPreviewDrawer = ref(false);
-const previewLoading = ref(false);
-const previewContent = ref('');
-const previewFileInfo = ref(null);
 
 // 面包屑
 const pathSegments = computed(() => {
@@ -375,22 +350,10 @@ async function doMkdir() {
 }
 
 // 预览
-async function openPreview(row) {
+function openPreview(row) {
   const fullPath = currentPath.value ? `${currentPath.value}/${row.name}` : row.name;
-  showPreviewDrawer.value = true;
-  previewLoading.value = true;
-  previewFileInfo.value = row;
-  previewContent.value = '';
-  try {
-    const result = await previewFile(fullPath);
-    previewContent.value = result.content;
-    previewFileInfo.value = { ...row, ext: result.ext, name: result.name };
-  } catch (error) {
-    MessagePlugin.error(error.message);
-    showPreviewDrawer.value = false;
-  } finally {
-    previewLoading.value = false;
-  }
+  const url = `/admin/preview?path=${encodeURIComponent(fullPath)}`;
+  window.open(url, '_blank');
 }
 
 onMounted(() => {
@@ -518,43 +481,5 @@ onMounted(() => {
 .upload-btn {
   align-self: flex-end;
   margin-top: 8px;
-}
-
-.preview-drawer :deep(.t-drawer__body) {
-  padding: 0;
-}
-
-.preview-loading {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  height: 200px;
-}
-
-.preview-md {
-  padding: 16px;
-  overflow-y: auto;
-  height: 100%;
-}
-
-.preview-text {
-  padding: 16px;
-  overflow: auto;
-  height: 100%;
-}
-
-.preview-text pre {
-  margin: 0;
-  padding: 0;
-  background: transparent;
-}
-
-.preview-text code {
-  font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
-  font-size: 13px;
-  line-height: 1.6;
-  white-space: pre-wrap;
-  word-break: break-all;
-  color: var(--td-text-color-primary);
 }
 </style>
