@@ -19,6 +19,11 @@ const routes = [
     }
   },
   {
+    path: '/admin',
+    name: 'Admin',
+    component: () => import('../views/Admin.vue')
+  },
+  {
     path: '/ws/:workspace',
     name: 'Home',
     component: Home
