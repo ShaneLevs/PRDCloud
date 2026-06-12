@@ -18,6 +18,9 @@
         <div class="tree-header">
           <FolderIcon size="18px" />
           <span>工作区</span>
+          <t-button variant="text" size="small" @click="showCreateWsDialog = true" class="tree-add-btn">
+            <AddIcon size="16px" />
+          </t-button>
         </div>
         <t-tree
           :data="treeData"
@@ -26,7 +29,23 @@
           transition
           @expand="handleTreeExpand"
           @click="handleTreeNodeClick"
-        />
+        >
+          <template #label="{ node, data }">
+            <div class="tree-node-label">
+              <span>{{ data.label }}</span>
+              <t-button
+                v-if="node.level === 0 && (!node.children || node.children.length === 0)"
+                variant="text"
+                size="small"
+                theme="danger"
+                class="tree-delete-btn"
+                @click.stop="confirmDeleteWorkspace(data)"
+              >
+                <DeleteIcon size="14px" />
+              </t-button>
+            </div>
+          </template>
+        </t-tree>
       </aside>
 
       <!-- 右侧文件列表 -->
@@ -124,6 +143,25 @@
       <t-input v-model="newFolderName" placeholder="请输入文件夹名称" clearable />
     </t-dialog>
 
+    <!-- 新建工作区对话框 -->
+    <t-dialog
+      v-model:visible="showCreateWsDialog"
+      header="新建工作区"
+      :confirm-btn="{ content: '创建', theme: 'primary', loading: createWsLoading }"
+      @confirm="doCreateWorkspace"
+    >
+      <t-input v-model="newWsName" placeholder="请输入工作区名称" clearable />
+    </t-dialog>
+
+    <!-- 删除工作区确认对话框 -->
+    <t-dialog
+      v-model:visible="showDeleteWsDialog"
+      header="删除工作区"
+      :body="deleteWsTarget ? `确定要删除空工作区「${deleteWsTarget.label}」吗？此操作不可恢复。` : ''"
+      :confirm-btn="{ content: '删除', theme: 'danger' }"
+      @confirm="doDeleteWorkspace"
+    />
+
   </div>
 </template>
 
@@ -132,10 +170,10 @@ import { ref, computed, onMounted, h } from 'vue';
 import { MessagePlugin } from 'tdesign-vue-next';
 import {
   FolderIcon, FolderOpenIcon, HomeIcon,
-  UploadIcon, FolderAddIcon,
+  UploadIcon, FolderAddIcon, AddIcon,
   DeleteIcon, DownloadIcon, BrowseIcon
 } from 'tdesign-icons-vue-next';
-import { listFiles, getDownloadUrl, previewFile as previewFileApi, uploadFiles as uploadApi, deleteFile, createFolder } from '../api/admin.js';
+import { listFiles, getDownloadUrl, previewFile as previewFileApi, uploadFiles as uploadApi, deleteFile, createFolder, createWorkspace, deleteWorkspace } from '../api/admin.js';
 
 // 状态
 const loading = ref(false);
@@ -162,6 +200,15 @@ const uploading = ref(false);
 const showMkdirDialog = ref(false);
 const newFolderName = ref('');
 const mkdirLoading = ref(false);
+
+// 新建工作区
+const showCreateWsDialog = ref(false);
+const newWsName = ref('');
+const createWsLoading = ref(false);
+
+// 删除工作区
+const showDeleteWsDialog = ref(false);
+const deleteWsTarget = ref(null);
 
 // 面包屑
 const pathSegments = computed(() => {
@@ -349,6 +396,50 @@ async function doMkdir() {
   }
 }
 
+// 新建工作区
+async function doCreateWorkspace() {
+  if (!newWsName.value.trim()) {
+    MessagePlugin.warning('请输入工作区名称');
+    return;
+  }
+  createWsLoading.value = true;
+  try {
+    await createWorkspace(newWsName.value.trim());
+    MessagePlugin.success('工作区创建成功');
+    showCreateWsDialog.value = false;
+    newWsName.value = '';
+    initTree();
+  } catch (error) {
+    MessagePlugin.error(error.message);
+  } finally {
+    createWsLoading.value = false;
+  }
+}
+
+// 确认删除工作区
+function confirmDeleteWorkspace(node) {
+  deleteWsTarget.value = node;
+  showDeleteWsDialog.value = true;
+}
+
+// 删除工作区
+async function doDeleteWorkspace() {
+  if (!deleteWsTarget.value) return;
+  try {
+    await deleteWorkspace(deleteWsTarget.value.value);
+    MessagePlugin.success('工作区已删除');
+    // 如果当前浏览的是被删除的工作区，回到根目录
+    if (currentPath.value && currentPath.value.startsWith(deleteWsTarget.value.value)) {
+      currentPath.value = '';
+      fileList.value = [];
+    }
+    initTree();
+  } catch (error) {
+    MessagePlugin.error(error.message);
+  }
+  deleteWsTarget.value = null;
+}
+
 // 预览
 function openPreview(row) {
   const fullPath = currentPath.value ? `${currentPath.value}/${row.name}` : row.name;
@@ -430,6 +521,26 @@ onMounted(() => {
   font-weight: 500;
   color: var(--td-text-color-secondary);
   border-bottom: 1px solid var(--td-border-level-1-color);
+}
+
+.tree-add-btn {
+  margin-left: auto;
+}
+
+.tree-node-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+}
+
+.tree-delete-btn {
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+
+.tree-node-label:hover .tree-delete-btn {
+  opacity: 1;
 }
 
 .file-list-panel {

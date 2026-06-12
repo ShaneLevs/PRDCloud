@@ -140,6 +140,41 @@ router.delete('/files', async (req, res) => {
   }
 });
 
+// POST /workspaces - 新建工作区
+router.post('/workspaces', express.json(), async (req, res) => {
+  try {
+    const { name } = req.body;
+    if (!name) return res.status(400).json({ error: '缺少 name 参数' });
+    if (name.startsWith('.')) return res.status(400).json({ error: '禁止创建隐藏文件夹' });
+    const newPath = path.join(DATA_ROOT, name);
+    if (!newPath.startsWith(DATA_ROOT + path.sep)) return res.status(403).json({ error: '禁止访问：路径越界' });
+    await fs.mkdir(newPath, { recursive: false });
+    res.json({ success: true, name });
+  } catch (error) {
+    if (error.code === 'EEXIST') return res.status(409).json({ error: '工作区已存在' });
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// DELETE /workspaces/:name - 删除空工作区
+router.delete('/workspaces/:name', async (req, res) => {
+  try {
+    const name = req.params.name;
+    const wsPath = path.join(DATA_ROOT, name);
+    if (!wsPath.startsWith(DATA_ROOT + path.sep)) return res.status(403).json({ error: '禁止访问：路径越界' });
+    const stat = await fs.stat(wsPath);
+    if (!stat.isDirectory()) return res.status(400).json({ error: '不是工作区目录' });
+    const entries = await fs.readdir(wsPath);
+    const visible = entries.filter(n => !n.startsWith('.'));
+    if (visible.length > 0) return res.status(400).json({ error: '工作区不为空，无法删除' });
+    await fs.rm(wsPath, { recursive: true, force: true });
+    res.json({ success: true, name });
+  } catch (error) {
+    if (error.code === 'ENOENT') return res.status(404).json({ error: '工作区不存在' });
+    res.status(500).json({ error: error.message });
+  }
+});
+
 // POST /files/mkdir - 创建文件夹
 router.post('/files/mkdir', express.json(), async (req, res) => {
   try {

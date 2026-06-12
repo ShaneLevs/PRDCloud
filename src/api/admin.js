@@ -88,3 +88,35 @@ export async function createFolder(relativePath, name) {
   }
   return res.json();
 }
+
+/**
+ * 新建工作区
+ * @param {string} name - 工作区名称
+ */
+export async function createWorkspace(name) {
+  const res = await fetch(`${API_BASE}/workspaces`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name })
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ error: '请求失败' }));
+    throw new Error(err.error || '创建工作区失败');
+  }
+  return res.json();
+}
+
+/**
+ * 删除工作区（仅限空工作区）
+ * @param {string} name - 工作区名称
+ */
+export async function deleteWorkspace(name) {
+  const res = await fetch(`${API_BASE}/workspaces/${encodeURIComponent(name)}`, {
+    method: 'DELETE'
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ error: '请求失败' }));
+    throw new Error(err.error || '删除工作区失败');
+  }
+  return res.json();
+}
