@@ -1,22 +1,18 @@
 import { createRouter, createWebHistory } from 'vue-router';
 import Home from '../views/Home.vue';
 import Detail from '../views/Detail.vue';
+import PathError from '../views/PathError.vue';
 
 const routes = [
   {
     path: '/',
     name: 'Root',
-    component: Home,
-    beforeEnter: async (to, from, next) => {
-      try {
-        const res = await fetch('/api/workspaces');
-        const workspaces = await res.json();
-        if (workspaces.length > 0) {
-          return next(`/ws/${encodeURIComponent(workspaces[0])}`);
-        }
-      } catch {}
-      next();
-    }
+    component: PathError
+  },
+  {
+    path: '/ws',
+    name: 'WorkspaceEmpty',
+    component: PathError
   },
   {
     path: '/admin',

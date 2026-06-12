@@ -290,11 +290,6 @@ onMounted(async () => {
   try {
     workspaces.value = await getWorkspaces();
 
-    if (!currentWorkspace.value && workspaces.value.length > 0) {
-      router.replace(`/ws/${encodeURIComponent(workspaces.value[0])}`);
-      return;
-    }
-
     if (currentWorkspace.value) {
       await loadWorkspaceData();
     } else {
