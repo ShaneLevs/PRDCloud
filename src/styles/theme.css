@@ -1,14 +1,14 @@
 :root, :root[theme-mode="light"] {
     --td-brand-color-1: #f6f6f6;
     --td-brand-color-2: #e5e5e5;
-    --td-brand-color-3: #cbcbcb;
-    --td-brand-color-4: #afafaf;
+    --td-brand-color-3: #cdcbca;
+    --td-brand-color-4: #b0afaf;
     --td-brand-color-5: #939393;
     --td-brand-color-6: #787878;
     --td-brand-color-7: #5f5f5f;
     --td-brand-color-8: #484848;
-    --td-brand-color-9: #343434;
-    --td-brand-color-10: #262626;
+    --td-brand-color-9: #333434;
+    --td-brand-color-10: #1b1c1c;
     --td-warning-color-1: #fff1e9;
     --td-warning-color-2: #ffd9c2;
     --td-warning-color-3: #ffb98c;
@@ -118,9 +118,9 @@
     --td-component-stroke: var(--td-gray-color-3);
     --td-border-level-2-color: var(--td-gray-color-4);
     --td-component-border: var(--td-gray-color-4);
-    --td-shadow-1: 0 1px 10px rgba(0, 0, 0, .05), 0 1px 2px rgba(0, 0, 0, .1);
-    --td-shadow-2: 0 3px 14px rgba(0, 0, 0, .08), 0 2px 6px rgba(0, 0, 0, .06);
-    --td-shadow-3: 0 6px 30px rgba(0, 0, 0, .12), 0 4px 10px rgba(0, 0, 0, .05);
+    --td-shadow-1: 0 1px 10px rgba(0, 0, 0, .05), 0 4px 5px rgba(0, 0, 0, .08), 0 2px 4px -1px rgba(0, 0, 0, .12);
+    --td-shadow-2: 0 3px 14px 2px rgba(0, 0, 0, .05), 0 8px 10px 1px rgba(0, 0, 0, .06), 0 5px 5px -3px rgba(0, 0, 0, .1);
+    --td-shadow-3: 0 6px 30px 5px rgba(0, 0, 0, .05), 0 16px 24px 2px rgba(0, 0, 0, .04), 0 8px 10px -5px rgba(0, 0, 0, .08);
     --td-shadow-inset-top: inset 0 0.5px 0 #e7eaef;
     --td-shadow-inset-right: inset 0.5px 0 0 #e7eaef;
     --td-shadow-inset-bottom: inset 0 -0.5px 0 #e7eaef;
@@ -131,46 +131,46 @@
 }
 
 :root.dark, :root[theme-mode="dark"] {
-    --td-brand-color-1: #f6f6f6;
-    --td-brand-color-2: #e5e5e5;
-    --td-brand-color-3: #cbcbcb;
-    --td-brand-color-4: #afafaf;
-    --td-brand-color-5: #939393;
-    --td-brand-color-6: #787878;
-    --td-brand-color-7: #5f5f5f;
-    --td-brand-color-8: #484848;
-    --td-brand-color-9: #343434;
-    --td-brand-color-10: #262626;
-    --td-warning-color-1: #3b1700;
-    --td-warning-color-2: #532300;
-    --td-warning-color-3: #713300;
-    --td-warning-color-4: #954500;
-    --td-warning-color-5: #be5a00;
-    --td-warning-color-6: #e37318;
-    --td-warning-color-7: #fa9550;
-    --td-warning-color-8: #ffb98c;
-    --td-warning-color-9: #ffd9c2;
-    --td-warning-color-10: #fff1e9;
-    --td-error-color-1: #490002;
-    --td-error-color-2: #68070a;
-    --td-error-color-3: #881f1c;
-    --td-error-color-4: #ad352f;
-    --td-error-color-5: #d54941;
-    --td-error-color-6: #f6685d;
-    --td-error-color-7: #ff9285;
-    --td-error-color-8: #ffb9b0;
-    --td-error-color-9: #ffd8d2;
-    --td-error-color-10: #fff0ed;
-    --td-success-color-1: #002515;
-    --td-success-color-2: #003b23;
-    --td-success-color-3: #005334;
-    --td-success-color-4: #006c45;
-    --td-success-color-5: #008858;
-    --td-success-color-6: #2ba471;
-    --td-success-color-7: #56c08d;
-    --td-success-color-8: #92dab2;
-    --td-success-color-9: #c6f3d7;
-    --td-success-color-10: #e3f9e9;
+    --td-brand-color-1: #1b1c1c;
+    --td-brand-color-2: #333434;
+    --td-brand-color-3: #484848;
+    --td-brand-color-4: #5f5f5f;
+    --td-brand-color-5: #787878;
+    --td-brand-color-6: #939393;
+    --td-brand-color-7: #b0afaf;
+    --td-brand-color-8: #cdcbca;
+    --td-brand-color-9: #e5e5e5;
+    --td-brand-color-10: #f6f6f6;
+    --td-warning-color-1: #4f2a1d;
+    --td-warning-color-2: #582f21;
+    --td-warning-color-3: #733c23;
+    --td-warning-color-4: #a75d2b;
+    --td-warning-color-5: #cf6e2d;
+    --td-warning-color-6: #dc7633;
+    --td-warning-color-7: #e8935c;
+    --td-warning-color-8: #ecbf91;
+    --td-warning-color-9: #eed7bf;
+    --td-warning-color-10: #f3e9dc;
+    --td-error-color-1: #472324;
+    --td-error-color-2: #5e2a2d;
+    --td-error-color-3: #703439;
+    --td-error-color-4: #83383e;
+    --td-error-color-5: #a03f46;
+    --td-error-color-6: #c64751;
+    --td-error-color-7: #de6670;
+    --td-error-color-8: #ec888e;
+    --td-error-color-9: #edb1b6;
+    --td-error-color-10: #eeced0;
+    --td-success-color-1: #193a2a;
+    --td-success-color-2: #1a4230;
+    --td-success-color-3: #17533d;
+    --td-success-color-4: #0d7a55;
+    --td-success-color-5: #059465;
+    --td-success-color-6: #43af8a;
+    --td-success-color-7: #46bf96;
+    --td-success-color-8: #80d2b6;
+    --td-success-color-9: #b4e1d3;
+    --td-success-color-10: #deede8;
     --td-gray-color-1: #f6f6f6;
     --td-gray-color-2: #eeeceb;
     --td-gray-color-3: #dddbdb;
@@ -193,16 +193,16 @@
     --td-font-gray-2: rgba(0, 0, 0, .6);
     --td-font-gray-3: rgba(0, 0, 0, .4);
     --td-font-gray-4: rgba(0, 0, 0, .26);
-    --td-brand-color: var(--td-brand-color-1);
+    --td-brand-color: var(--td-brand-color-6);
     --td-warning-color: var(--td-warning-color-5);
     --td-error-color: var(--td-error-color-6);
     --td-success-color: var(--td-success-color-5);
-    --td-brand-color-hover: var(--td-brand-color-1);
-    --td-brand-color-focus: var(--td-brand-color-4);
-    --td-brand-color-active: var(--td-brand-color-3);
-    --td-brand-color-disabled: var(--td-brand-color-5);
-    --td-brand-color-light: var(--td-brand-color-9);
-    --td-brand-color-light-hover: var(--td-brand-color-8);
+    --td-brand-color-hover: var(--td-brand-color-5);
+    --td-brand-color-focus: var(--td-brand-color-2);
+    --td-brand-color-active: var(--td-brand-color-7);
+    --td-brand-color-disabled: var(--td-brand-color-3);
+    --td-brand-color-light: var(--td-brand-color-1);
+    --td-brand-color-light-hover: var(--td-brand-color-2);
     --td-warning-color-hover: var(--td-warning-color-4);
     --td-warning-color-focus: var(--td-warning-color-2);
     --td-warning-color-active: var(--td-warning-color-6);
@@ -244,15 +244,15 @@
     --td-text-color-placeholder: var(--td-font-white-3);
     --td-text-color-disabled: var(--td-font-white-4);
     --td-text-color-anti: #fff;
-    --td-text-color-brand: var(--td-brand-color-3);
-    --td-text-color-link: var(--td-brand-color-3);
+    --td-text-color-brand: var(--td-brand-color-8);
+    --td-text-color-link: var(--td-brand-color-8);
     --td-border-level-1-color: var(--td-gray-color-11);
     --td-component-stroke: var(--td-gray-color-11);
     --td-border-level-2-color: var(--td-gray-color-9);
     --td-component-border: var(--td-gray-color-9);
-    --td-shadow-1: 0 1px 10px rgba(0, 0, 0, .2), 0 1px 2px rgba(0, 0, 0, .3);
-    --td-shadow-2: 0 3px 14px rgba(0, 0, 0, .25), 0 2px 6px rgba(0, 0, 0, .2);
-    --td-shadow-3: 0 6px 30px rgba(0, 0, 0, .35), 0 4px 10px rgba(0, 0, 0, .2);
+    --td-shadow-1: 0 4px 6px rgba(0, 0, 0, .06), 0 1px 10px rgba(0, 0, 0, .08), 0 2px 4px rgba(0, 0, 0, .12);
+    --td-shadow-2: 0 8px 10px rgba(0, 0, 0, .12), 0 3px 14px rgba(0, 0, 0, .1), 0 5px 5px rgba(0, 0, 0, .16);
+    --td-shadow-3: 0 16px 24px rgba(0, 0, 0, .14), 0 6px 30px rgba(0, 0, 0, .12), 0 8px 10px rgba(0, 0, 0, .2);
     --td-shadow-inset-top: inset 0 0.5px 0 #5e5e5e;
     --td-shadow-inset-right: inset 0.5px 0 0 #5e5e5e;
     --td-shadow-inset-bottom: inset 0 -0.5px 0 #5e5e5e;
@@ -377,45 +377,4 @@
     --td-comp-margin-xxl: var(--td-size-8);
     --td-comp-margin-xxxl: var(--td-size-10);
     --td-comp-margin-xxxxl: var(--td-size-12);
-}
-
-:root[theme-mode="dark"] .t-button--theme-primary.t-button--variant-base,
-:root[theme-mode="dark"] .t-button--theme-primary.t-button--variant-base:hover {
-  color: #000;
-}
-
-/* Switch 开启状态使用绿色 */
-.t-switch.t-is-checked {
-  background-color: var(--td-success-color) !important;
-}
-.t-switch.t-is-checked:hover {
-  background-color: var(--td-success-color-hover) !important;
-}
-.t-switch.t-is-loading.t-is-checked {
-  background-color: var(--td-success-color-focus) !important;
-}
-
-/* 滚动条：滚动时才显示 */
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-
-::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-::-webkit-scrollbar-thumb {
-  background: rgba(0, 0, 0, 0.15);
-  border-radius: 3px;
-}
-
-::-webkit-scrollbar-thumb:hover {
-  background: rgba(0, 0, 0, 0.3);
-}
-
-/* Firefox */
-* {
-  scrollbar-width: thin;
-  scrollbar-color: rgba(0, 0, 0, 0.15) transparent;
 }

@@ -149,7 +149,7 @@
     <t-dialog
       v-model:visible="projectDialogVisible"
       :header="stripPrefix(currentProject?.name)"
-      width="800px"
+      width="75%"
       class="project-dialog"
       :footer="false"
     >
@@ -704,7 +704,7 @@ function fallbackCopy(text) {
 
 .dialog-grid {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(3, 1fr);
   gap: 12px;
 }
 

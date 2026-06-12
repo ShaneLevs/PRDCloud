@@ -130,6 +130,11 @@ router.delete('/files', async (req, res) => {
     if (filePath === DATA_ROOT) return res.status(403).json({ error: '禁止删除根目录' });
     const stat = await fs.stat(filePath);
     if (stat.isDirectory()) {
+      const entries = await fs.readdir(filePath);
+      const visible = entries.filter(n => !n.startsWith('.'));
+      if (visible.length > 0) {
+        return res.status(400).json({ error: '文件夹不为空，无法删除。请先删除内部的文件和子文件夹。' });
+      }
       await fs.rm(filePath, { recursive: true, force: true });
     } else {
       await fs.unlink(filePath);
