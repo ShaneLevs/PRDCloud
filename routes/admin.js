@@ -175,6 +175,31 @@ router.delete('/workspaces/:name', async (req, res) => {
   }
 });
 
+// POST /files/rename - 重命名文件或文件夹
+router.post('/files/rename', express.json(), async (req, res) => {
+  try {
+    const { path: relativePath, newName } = req.body;
+    if (!relativePath || !newName) return res.status(400).json({ error: '缺少 path 或 newName 参数' });
+    if (newName.includes('/') || newName.includes('\\') || newName.startsWith('.')) {
+      return res.status(400).json({ error: '名称不合法' });
+    }
+    const oldPath = safeResolve(relativePath);
+    const parentDir = path.dirname(oldPath);
+    const newPath = path.join(parentDir, newName);
+    if (!newPath.startsWith(DATA_ROOT + path.sep)) return res.status(403).json({ error: '禁止访问：路径越界' });
+    await fs.access(oldPath);
+    try {
+      await fs.access(newPath);
+      return res.status(409).json({ error: '同名文件或文件夹已存在' });
+    } catch {}
+    await fs.rename(oldPath, newPath);
+    res.json({ success: true, oldName: path.basename(relativePath), newName });
+  } catch (error) {
+    if (error.code === 'ENOENT') return res.status(404).json({ error: '文件或文件夹不存在' });
+    res.status(error.message.includes('禁止访问') ? 403 : 500).json({ error: error.message });
+  }
+});
+
 // POST /files/mkdir - 创建文件夹
 router.post('/files/mkdir', express.json(), async (req, res) => {
   try {

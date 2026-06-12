@@ -10,6 +10,7 @@ import starRoutes from './routes/stars.js';
 import mcpRoutes from './routes/mcp.js';
 import adminRoutes from './routes/admin.js';
 import multer from 'multer';
+import iconv from 'iconv-lite';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -70,10 +71,22 @@ app.post('/api/admin/files/upload', upload.array('files', 20), async (req, res) 
     }
     const results = [];
     for (const file of req.files) {
-      const targetPath = path.join(targetDir, file.originalname);
+      // multer 默认用 latin1 编码文件名，尝试 UTF-8 和 GBK 解码
+      const rawBytes = Buffer.from(file.originalname, 'latin1');
+      let originalName;
+      const utf8Name = rawBytes.toString('utf8');
+      if (utf8Name.includes('�')) {
+        // UTF-8 解码失败，尝试 GBK
+        originalName = iconv.decode(rawBytes, 'gbk');
+      } else {
+        originalName = utf8Name;
+      }
+      const targetPath = path.join(targetDir, originalName);
       if (!targetPath.startsWith(dataRoot + path.sep)) { try { await fs.promises.unlink(file.path); } catch {} continue; }
-      await fs.promises.rename(file.path, targetPath);
-      results.push({ name: file.originalname, size: file.size });
+      // copy + delete instead of rename (avoids EXDEV cross-device error in Docker)
+      await fs.promises.copyFile(file.path, targetPath);
+      await fs.promises.unlink(file.path);
+      results.push({ name: originalName, size: file.size });
     }
     res.json({ success: true, path: relativePath, files: results });
   } catch (error) {

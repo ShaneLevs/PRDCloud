@@ -8,7 +8,7 @@
           <span>PRD Cloud</span>
         </div>
         <t-dropdown
-          v-if="workspaces.length > 1"
+          v-if="workspaces.length"
           :options="workspaceOptions"
           @click="handleWorkspaceClick"
         >
@@ -17,6 +17,10 @@
             <ChevronDownIcon size="16px" />
           </span>
         </t-dropdown>
+        <span class="mcp-trigger" @click="mcpDialogVisible = true">
+          <InfoCircleIcon size="18px" />
+          <span>MCP</span>
+        </span>
       </div>
       <div class="header-right">
         <div v-if="data.projectCount > 0" class="count">
@@ -185,6 +189,33 @@
         </div>
       </div>
     </t-dialog>
+    <!-- MCP 配置弹窗 -->
+    <t-dialog
+      v-model:visible="mcpDialogVisible"
+      header="MCP 配置"
+      width="560px"
+      :footer="false"
+    >
+      <div class="mcp-content">
+        <p class="mcp-desc">
+          在 AI 工具中配置以下 MCP 服务地址，即可通过 AI 读取当前工作区的文档内容。
+        </p>
+        <div class="mcp-code-wrapper">
+          <pre class="mcp-code"><code>{{ mcpConfigJson }}</code></pre>
+          <t-button
+            class="mcp-copy-btn"
+            size="small"
+            theme="default"
+            @click="copyMcpConfig"
+          >
+            {{ copied ? '已复制' : '复制' }}
+          </t-button>
+        </div>
+        <p class="mcp-note">
+          <strong>说明：</strong>URL 会自动适配当前服务器地址和工作区（{{ currentWorkspace }}）。
+        </p>
+      </div>
+    </t-dialog>
   </div>
 </template>
 
@@ -194,7 +225,7 @@ import { useRouter, useRoute } from 'vue-router';
 import { getRequests } from '../api/requests.js';
 import { getStars, toggleStar } from '../api/stars.js';
 import { getWorkspaces } from '../api/workspaces.js';
-import { FolderOpenIcon, ChevronRightIcon, ChevronDownIcon, StarIcon, StarFilledIcon, SettingIcon } from 'tdesign-icons-vue-next';
+import { FolderOpenIcon, ChevronRightIcon, ChevronDownIcon, StarIcon, StarFilledIcon, SettingIcon, InfoCircleIcon } from 'tdesign-icons-vue-next';
 
 const router = useRouter();
 const route = useRoute();
@@ -204,6 +235,8 @@ const workspaces = ref([]);
 const loading = ref(true);
 const projectDialogVisible = ref(false);
 const currentProject = ref(null);
+const mcpDialogVisible = ref(false);
+const copied = ref(false);
 
 const currentWorkspace = computed(() => decodeURIComponent(route.params.workspace || ''));
 
@@ -339,6 +372,48 @@ function formatRelativeTime(time) {
   if (hour < 24) return `${hour} 小时前`;
   if (day < 30) return `${day} 天前`;
   return new Date(time).toLocaleDateString('zh-CN');
+}
+
+// MCP 配置
+const mcpConfigJson = computed(() => {
+  const origin = window.location.origin;
+  const ws = currentWorkspace.value;
+  const config = {
+    'PRD-MCP': {
+      type: 'http',
+      url: `${origin}/mcp/${ws}`
+    }
+  };
+  return JSON.stringify(config, null, 2);
+});
+
+function copyMcpConfig() {
+  const text = mcpConfigJson.value;
+  if (navigator.clipboard && window.isSecureContext) {
+    navigator.clipboard.writeText(text).then(() => {
+      copied.value = true;
+      setTimeout(() => { copied.value = false; }, 2000);
+    }).catch(() => fallbackCopy(text));
+  } else {
+    fallbackCopy(text);
+  }
+}
+
+function fallbackCopy(text) {
+  const textarea = document.createElement('textarea');
+  textarea.value = text;
+  textarea.style.position = 'fixed';
+  textarea.style.opacity = '0';
+  document.body.appendChild(textarea);
+  textarea.select();
+  try {
+    document.execCommand('copy');
+    copied.value = true;
+    setTimeout(() => { copied.value = false; }, 2000);
+  } catch {
+    alert('复制失败，请手动复制');
+  }
+  document.body.removeChild(textarea);
 }
 </script>
 
@@ -682,6 +757,80 @@ function formatRelativeTime(time) {
 .req-tags {
   display: flex;
   gap: 6px;
+}
+
+/* MCP 提示按钮 */
+.mcp-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  font-size: 13px;
+  color: #666;
+  background: #f5f5f5;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.2s;
+  user-select: none;
+}
+
+.mcp-trigger:hover {
+  color: #4f46e5;
+  background: #eef2ff;
+}
+
+/* MCP 弹窗内容 */
+.mcp-content {
+  padding: 4px 0;
+}
+
+.mcp-desc {
+  font-size: 14px;
+  color: #666;
+  margin: 0 0 16px 0;
+  line-height: 1.6;
+}
+
+.mcp-code-wrapper {
+  position: relative;
+  margin-bottom: 16px;
+}
+
+.mcp-code {
+  background: #1e1e2e;
+  color: #cdd6f4;
+  padding: 16px;
+  border-radius: 8px;
+  overflow-x: auto;
+  font-size: 13px;
+  line-height: 1.6;
+  margin: 0;
+}
+
+.mcp-code code {
+  font-family: 'Cascadia Code', 'Fira Code', 'Consolas', monospace;
+}
+
+.mcp-copy-btn {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  opacity: 0.8;
+}
+
+.mcp-copy-btn:hover {
+  opacity: 1;
+}
+
+.mcp-note {
+  font-size: 13px;
+  color: #999;
+  margin: 0;
+  line-height: 1.6;
+}
+
+.mcp-note strong {
+  color: #666;
 }
 
 /* 响应式 */

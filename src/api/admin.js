@@ -107,6 +107,24 @@ export async function createWorkspace(name) {
 }
 
 /**
+ * 重命名文件或文件夹
+ * @param {string} relativePath - 相对于 data/ 的路径
+ * @param {string} newName - 新名称
+ */
+export async function renameFile(relativePath, newName) {
+  const res = await fetch(`${API_BASE}/files/rename`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ path: relativePath, newName })
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ error: '请求失败' }));
+    throw new Error(err.error || '重命名失败');
+  }
+  return res.json();
+}
+
+/**
  * 删除工作区（仅限空工作区）
  * @param {string} name - 工作区名称
  */

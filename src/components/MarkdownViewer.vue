@@ -79,6 +79,17 @@
       </div>
       <!-- 复制按钮 -->
       <div class="copy-btn-wrapper" v-if="content">
+        <t-tooltip content="复制 MCP 路径" placement="top">
+          <t-button
+            class="copy-btn"
+            variant="text"
+            @click="handleCopyPath"
+          >
+            <template #icon>
+              <LinkIcon />
+            </template>
+          </t-button>
+        </t-tooltip>
         <t-tooltip content="复制 Markdown" placement="top">
           <t-button
             class="copy-btn"
@@ -101,7 +112,7 @@
 import { ref, computed, watch, nextTick, onMounted } from 'vue';
 import { marked } from 'marked';
 import mermaid from 'mermaid';
-import { ChevronUpIcon, ChevronDownIcon, FileCopyIcon, CheckCircleIcon } from 'tdesign-icons-vue-next';
+import { ChevronUpIcon, ChevronDownIcon, FileCopyIcon, CheckCircleIcon, LinkIcon } from 'tdesign-icons-vue-next';
 import { MessagePlugin, Tooltip as TTooltip } from 'tdesign-vue-next';
 
 const props = defineProps({
@@ -120,6 +131,14 @@ const props = defineProps({
   viewMode: {
     type: String,
     default: 'doc' // 'doc' | 'split' | 'prototype'
+  },
+  workspace: {
+    type: String,
+    default: ''
+  },
+  requestId: {
+    type: String,
+    default: ''
   }
 });
 
@@ -216,6 +235,42 @@ async function handleCopy() {
     setTimeout(() => {
       copied.value = false;
     }, 1000);
+  } catch (e) {
+    MessagePlugin.error('复制失败');
+  }
+}
+
+// 复制 MCP 文件路径
+async function handleCopyPath() {
+  if (!props.requestId || !props.docList?.length) {
+    MessagePlugin.error('无法获取文件路径');
+    return;
+  }
+
+  const currentDoc = props.docList[props.modelValue];
+  if (!currentDoc?.name) {
+    MessagePlugin.error('无法获取文件名');
+    return;
+  }
+
+  // 构建路径：requestId/docName
+  const filePath = `${props.requestId}/${currentDoc.name}`;
+
+  try {
+    if (navigator.clipboard) {
+      await navigator.clipboard.writeText(filePath);
+    } else {
+      const textarea = document.createElement('textarea');
+      textarea.value = filePath;
+      textarea.style.position = 'fixed';
+      textarea.style.left = '-9999px';
+      document.body.appendChild(textarea);
+      textarea.select();
+      document.execCommand('copy');
+      document.body.removeChild(textarea);
+    }
+
+    MessagePlugin.success('MCP 路径已复制');
   } catch (e) {
     MessagePlugin.error('复制失败');
   }

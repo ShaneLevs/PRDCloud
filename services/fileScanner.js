@@ -3,7 +3,7 @@ import path from 'path';
 
 const DATA_ROOT = path.resolve(process.cwd(), 'data');
 
-function getWorkspaceDir(workspace) {
+export function getWorkspaceDir(workspace) {
   return path.join(DATA_ROOT, workspace);
 }
 

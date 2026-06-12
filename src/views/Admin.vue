@@ -30,16 +30,16 @@
           @expand="handleTreeExpand"
           @click="handleTreeNodeClick"
         >
-          <template #label="{ node, data }">
+          <template #label="{ node }">
             <div class="tree-node-label">
-              <span>{{ data.label }}</span>
+              <span>{{ node.label }}</span>
               <t-button
-                v-if="node.level === 0 && (!node.children || node.children.length === 0)"
+                v-if="node.level === 1 && (!node.children || node.children.length === 0)"
                 variant="text"
                 size="small"
                 theme="danger"
                 class="tree-delete-btn"
-                @click.stop="confirmDeleteWorkspace(data)"
+                @click.stop="confirmDeleteWorkspace(node)"
               >
                 <DeleteIcon size="14px" />
               </t-button>
@@ -69,10 +69,12 @@
         <!-- 操作栏 -->
         <div class="action-bar">
           <t-button theme="primary" @click="showUploadDialog = true">
-            <UploadIcon size="16px" /> 上传文件
+            <template #icon><UploadIcon size="16px" /></template>
+            上传文件
           </t-button>
           <t-button theme="default" @click="showMkdirDialog = true">
-            <FolderAddIcon size="16px" /> 新建文件夹
+            <template #icon><FolderAddIcon size="16px" /></template>
+            新建文件夹
           </t-button>
         </div>
 
@@ -99,15 +101,6 @@
         />
       </main>
     </div>
-
-    <!-- 删除确认对话框 -->
-    <t-dialog
-      v-model:visible="showDeleteDialog"
-      header="确认删除"
-      :body="deleteDialogBody"
-      :confirm-btn="{ content: '删除', theme: 'danger' }"
-      @confirm="confirmDelete"
-    />
 
     <!-- 上传对话框 -->
     <t-dialog v-model:visible="showUploadDialog" header="上传文件" :confirm-btn="null" :cancel-btn="null" :width="600">
@@ -162,34 +155,35 @@
       @confirm="doDeleteWorkspace"
     />
 
+    <!-- 重命名对话框 -->
+    <t-dialog
+      v-model:visible="showRenameDialog"
+      header="重命名"
+      :confirm-btn="{ content: '确定', theme: 'primary', loading: renameLoading }"
+      @confirm="doRename"
+    >
+      <t-input v-model="renameNewName" placeholder="请输入新名称" clearable />
+    </t-dialog>
+
   </div>
 </template>
 
 <script setup>
 import { ref, computed, onMounted, h } from 'vue';
-import { MessagePlugin } from 'tdesign-vue-next';
+import { MessagePlugin, Popconfirm } from 'tdesign-vue-next';
 import {
   FolderIcon, FolderOpenIcon, HomeIcon,
   UploadIcon, FolderAddIcon, AddIcon,
-  DeleteIcon, DownloadIcon, BrowseIcon
+  DeleteIcon, DownloadIcon, BrowseIcon, EditIcon
 } from 'tdesign-icons-vue-next';
-import { listFiles, getDownloadUrl, previewFile as previewFileApi, uploadFiles as uploadApi, deleteFile, createFolder, createWorkspace, deleteWorkspace } from '../api/admin.js';
+import { listFiles, getDownloadUrl, previewFile as previewFileApi, uploadFiles as uploadApi, deleteFile, createFolder, createWorkspace, deleteWorkspace, renameFile } from '../api/admin.js';
 
 // 状态
 const loading = ref(false);
 const currentPath = ref('');
 const fileList = ref([]);
 const treeData = ref([]);
-
-// 删除
-const showDeleteDialog = ref(false);
-const deleteTarget = ref(null);
-const deleteDialogBody = computed(() => {
-  if (!deleteTarget.value) return '';
-  const name = deleteTarget.value.name;
-  const isDir = deleteTarget.value.type === 'directory';
-  return `确定要删除「${name}」吗？${isDir ? '目录下所有文件将一并删除，' : ''}此操作不可恢复。`;
-});
+const activeWorkspace = ref('');
 
 // 上传
 const showUploadDialog = ref(false);
@@ -209,6 +203,12 @@ const createWsLoading = ref(false);
 // 删除工作区
 const showDeleteWsDialog = ref(false);
 const deleteWsTarget = ref(null);
+
+// 重命名
+const showRenameDialog = ref(false);
+const renameTarget = ref(null);
+const renameNewName = ref('');
+const renameLoading = ref(false);
 
 // 面包屑
 const pathSegments = computed(() => {
@@ -268,13 +268,21 @@ const columns = [
           title: '下载'
         }, [hFunc(DownloadIcon, { size: '18px' })]));
       }
-      btns.push(hFunc(DeleteIcon, {
+      btns.push(hFunc(EditIcon, {
         size: '18px',
-        style: { cursor: 'pointer', color: 'var(--td-error-color)' },
-        onClick: () => {
-          deleteTarget.value = row;
-          showDeleteDialog.value = true;
-        }
+        style: { cursor: 'pointer', marginRight: '12px', color: 'var(--td-brand-color)' },
+        title: '重命名',
+        onClick: () => openRename(row)
+      }));
+      btns.push(hFunc(Popconfirm, {
+        content: '确定要删除此文件吗？',
+        confirmBtn: { content: '删除', theme: 'danger' },
+        onConfirm: () => doDelete(row)
+      }, {
+        default: () => hFunc(DeleteIcon, {
+          size: '18px',
+          style: { cursor: 'pointer', color: 'var(--td-error-color)' }
+        })
       }));
       return hFunc('div', { style: { display: 'flex', alignItems: 'center' } }, btns);
     }
@@ -307,8 +315,7 @@ async function initTree() {
     const workspaces = await res.json();
     treeData.value = workspaces.map(ws => ({
       value: ws,
-      label: ws,
-      children: []
+      label: ws
     }));
   } catch (error) {
     MessagePlugin.error('获取工作区列表失败');
@@ -317,29 +324,27 @@ async function initTree() {
 
 // 树节点展开（懒加载子节点）
 async function handleTreeExpand({ node }) {
-  if (node.children && node.children.length > 0) return;
-  try {
-    const result = await listFiles(node.value);
-    const dirItems = result.items.filter(i => i.type === 'directory');
-    node.children = dirItems.map(item => ({
+  const dirs = await listFiles(node.value);
+  const dirItems = dirs.items.filter(i => i.type === 'directory');
+  if (dirItems.length > 0) {
+    node.data.children = dirItems.map(item => ({
       value: `${node.value}/${item.name}`,
-      label: item.name,
-      children: []
+      label: item.name
     }));
-  } catch (error) {
-    MessagePlugin.error(error.message);
+  } else {
+    node.data.children = [];
   }
 }
 
 // 树节点点击
 function handleTreeNodeClick({ node }) {
+  activeWorkspace.value = node.value.split('/')[0] || node.value;
   loadFileList(node.value);
 }
 
-// 删除确认
-async function confirmDelete() {
-  if (!deleteTarget.value) return;
-  const fullPath = currentPath.value ? `${currentPath.value}/${deleteTarget.value.name}` : deleteTarget.value.name;
+// 删除文件
+async function doDelete(row) {
+  const fullPath = currentPath.value ? `${currentPath.value}/${row.name}` : row.name;
   try {
     await deleteFile(fullPath);
     MessagePlugin.success('删除成功');
@@ -347,7 +352,37 @@ async function confirmDelete() {
   } catch (error) {
     MessagePlugin.error(error.message);
   }
-  deleteTarget.value = null;
+}
+
+// 重命名
+function openRename(row) {
+  renameTarget.value = row;
+  renameNewName.value = row.name;
+  showRenameDialog.value = true;
+}
+
+async function doRename() {
+  const newName = renameNewName.value.trim();
+  if (!newName) {
+    MessagePlugin.warning('请输入新名称');
+    return;
+  }
+  if (newName === renameTarget.value.name) {
+    showRenameDialog.value = false;
+    return;
+  }
+  renameLoading.value = true;
+  try {
+    const fullPath = currentPath.value ? `${currentPath.value}/${renameTarget.value.name}` : renameTarget.value.name;
+    await renameFile(fullPath, newName);
+    MessagePlugin.success('重命名成功');
+    showRenameDialog.value = false;
+    loadFileList(currentPath.value);
+  } catch (error) {
+    MessagePlugin.error(error.message);
+  } finally {
+    renameLoading.value = false;
+  }
 }
 
 // 上传
@@ -447,9 +482,14 @@ function openPreview(row) {
   window.open(url, '_blank');
 }
 
-onMounted(() => {
-  initTree();
-  loadFileList();
+onMounted(async () => {
+  await initTree();
+  // 自动选中第一个工作区
+  if (treeData.value.length > 0) {
+    const firstWs = treeData.value[0];
+    activeWorkspace.value = firstWs.value;
+    loadFileList(firstWs.value);
+  }
 });
 </script>
 

@@ -62,6 +62,8 @@
             :doc-list="request?.docList || []"
             v-model="currentDocIndex"
             :view-mode="viewMode"
+            :workspace="currentWorkspace"
+            :request-id="requestId"
           />
           <t-empty v-else description="暂无文档" />
         </div>
@@ -149,6 +151,7 @@ const currentDocIndex = ref(0);
 const currentPrototypePath = ref('');
 
 const currentWorkspace = computed(() => decodeURIComponent(route.params.workspace || ''));
+const requestId = computed(() => route.params.path || '');
 
 const isAdmin = computed(() => {
   return new URLSearchParams(window.location.search).get('admin') === '1';
