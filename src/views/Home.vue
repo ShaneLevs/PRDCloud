@@ -8,7 +8,7 @@
           <span>PRD Cloud</span>
         </div>
         <t-dropdown
-          v-if="workspaces.length"
+          v-if="isAdmin && workspaces.length"
           :options="workspaceOptions"
           @click="handleWorkspaceClick"
         >
@@ -40,7 +40,7 @@
       </div>
 
       <!-- 空状态 -->
-      <div v-else-if="data.items.length === 0" class="empty">
+      <div v-else-if="!data.categories.length && !data.ungrouped.length" class="empty">
         <FolderOpenIcon size="48px" />
         <p>将 P- 或 S- 开头的文件夹放入 data/ 目录即可开始</p>
       </div>
@@ -82,12 +82,75 @@
             </div>
           </div>
         </div>
+        <div v-if="starredRequirements.length" class="divider"></div>
 
-        <!-- 全部项目区域 -->
-        <div v-if="data.items.length" class="section">
-          <h2 class="section-title">全部</h2>
+        <!-- 未分组项目区域（最前面，不显示标题） -->
+        <div v-if="data.ungrouped.length" class="section">
           <div class="grid">
-            <template v-for="item in otherItems" :key="item.id">
+            <template v-for="item in data.ungrouped" :key="item.id">
+              <!-- 项目卡片 -->
+              <div
+                v-if="item.type === 'project'"
+                class="card project-card"
+                @click="openProjectDialog(item)"
+              >
+                <div class="card-main">
+                  <h3 class="name">
+                    {{ stripPrefix(item.name) }}
+                    <t-tag theme="warning" variant="light" size="small">项目</t-tag>
+                  </h3>
+                  <div class="card-bottom">
+                    <span class="req-count">{{ item.requirementCount }} 个需求</span>
+                    <ChevronRightIcon class="expand-icon" />
+                  </div>
+                </div>
+              </div>
+
+              <!-- 独立需求卡片 -->
+              <div
+                v-else
+                class="card"
+                @click="goToDetail(item.id)"
+              >
+                <div class="card-main">
+                  <h3 class="name">
+                    {{ stripPrefix(item.name) }}
+                    <t-tag theme="primary" size="small">需求</t-tag>
+                  </h3>
+                  <div class="card-bottom">
+                    <div class="tags">
+                      <t-tag v-if="item.hasDoc" theme="primary" variant="light" size="small">文档 {{ item.docList.length }}</t-tag>
+                      <t-tag v-if="item.hasPrototype" theme="success" variant="light" size="small">原型 {{ item.prototypeCount || 0 }}</t-tag>
+                    </div>
+                    <div class="card-actions">
+                      <span class="time">{{ formatRelativeTime(item.updateTime) }}</span>
+                      <span class="star-action" @click.stop="handleToggleStar(item.name)">
+                        <StarFilledIcon
+                          v-if="stars.includes(item.name)"
+                          class="star starred"
+                        />
+                        <StarIcon
+                          v-else
+                          class="star"
+                        />
+                      </span>
+                    </div>
+                  </div>
+                </div>
+                <ChevronRightIcon class="arrow" />
+              </div>
+            </template>
+          </div>
+        </div>
+
+        <!-- 分类分组 -->
+        <div v-for="category in data.categories" :key="category.id" class="section">
+          <h2 class="section-title">
+            {{ stripCategoryPrefix(category.name) }}
+          </h2>
+          <div class="divider"></div>
+          <div class="grid">
+            <template v-for="item in category.items" :key="item.id">
               <!-- 项目卡片 -->
               <div
                 v-if="item.type === 'project'"
@@ -229,7 +292,7 @@ import { FolderOpenIcon, ChevronRightIcon, ChevronDownIcon, StarIcon, StarFilled
 
 const router = useRouter();
 const route = useRoute();
-const data = ref({ items: [], projectCount: 0, requirementCount: 0 });
+const data = ref({ categories: [], ungrouped: [], projectCount: 0, requirementCount: 0 });
 const stars = ref([]);
 const workspaces = ref([]);
 const loading = ref(true);
@@ -263,10 +326,28 @@ function stripPrefix(name) {
   return name;
 }
 
-// 所有需求（包括项目内的）
+// 去掉 C- 前缀
+function stripCategoryPrefix(name) {
+  if (!name) return name;
+  if (name.startsWith('C-')) {
+    return name.substring(2);
+  }
+  return name;
+}
+
+// 所有需求（包括项目内的、分类内的）
 const allRequirements = computed(() => {
   const reqs = [];
-  for (const item of data.value.items) {
+  for (const category of data.value.categories) {
+    for (const item of category.items) {
+      if (item.type === 'project') {
+        reqs.push(...item.requirements);
+      } else {
+        reqs.push(item);
+      }
+    }
+  }
+  for (const item of data.value.ungrouped) {
     if (item.type === 'project') {
       reqs.push(...item.requirements);
     } else {
@@ -279,11 +360,6 @@ const allRequirements = computed(() => {
 // 已标星需求
 const starredRequirements = computed(() => {
   return allRequirements.value.filter(req => stars.value.includes(req.name));
-});
-
-// 其他项目/需求（全部显示）
-const otherItems = computed(() => {
-  return data.value.items;
 });
 
 onMounted(async () => {
@@ -550,6 +626,12 @@ function fallbackCopy(text) {
   display: flex;
   align-items: center;
   gap: 6px;
+}
+
+.divider {
+  height: 1px;
+  background: #e8e8e8;
+  margin-bottom: 16px;
 }
 
 .star-icon {

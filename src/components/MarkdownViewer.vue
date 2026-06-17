@@ -79,6 +79,24 @@
       </div>
       <!-- 复制按钮 -->
       <div class="copy-btn-wrapper" v-if="content">
+        <t-tooltip content="思维导图" placement="top">
+          <t-button
+            class="copy-btn"
+            :class="{ 'mindmap-active': isMindmapView }"
+            variant="text"
+            @click="toggleMindmap"
+          >
+            <template #icon>
+              <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="5" r="3"/>
+                <circle cx="5" cy="19" r="3"/>
+                <circle cx="19" cy="19" r="3"/>
+                <line x1="12" y1="8" x2="5" y2="16"/>
+                <line x1="12" y1="8" x2="19" y2="16"/>
+              </svg>
+            </template>
+          </t-button>
+        </t-tooltip>
         <t-tooltip content="复制 MCP 路径" placement="top">
           <t-button
             class="copy-btn"
@@ -103,17 +121,24 @@
           </t-button>
         </t-tooltip>
       </div>
-      <div ref="contentRef" class="markdown-viewer" v-html="renderedContent" @click="handleAnchorClick"></div>
+      <!-- Markdown 内容 -->
+      <div ref="contentRef" class="markdown-viewer" v-show="!isMindmapView" v-html="renderedContent" @click="handleAnchorClick"></div>
+      <!-- 思维导图视图 -->
+      <div v-show="isMindmapView" class="mindmap-container">
+        <svg ref="mindmapSvgRef" class="mindmap-svg"></svg>
+      </div>
     </div>
   </div>
 </template>
 
 <script setup>
-import { ref, computed, watch, nextTick, onMounted } from 'vue';
+import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue';
 import { marked } from 'marked';
 import mermaid from 'mermaid';
 import { ChevronUpIcon, ChevronDownIcon, FileCopyIcon, CheckCircleIcon, LinkIcon } from 'tdesign-icons-vue-next';
 import { MessagePlugin, Tooltip as TTooltip } from 'tdesign-vue-next';
+import { Transformer } from 'markmap-lib';
+import { Markmap } from 'markmap-view';
 
 const props = defineProps({
   content: {
@@ -146,6 +171,107 @@ const emit = defineEmits(['update:modelValue', 'change']);
 
 const contentRef = ref(null);
 const copied = ref(false);
+
+// 思维导图视图
+const isMindmapView = ref(false);
+const mindmapSvgRef = ref(null);
+let markmapInstance = null;
+const transformer = new Transformer();
+let mermaidObserver = null;
+
+function toggleMindmap() {
+  isMindmapView.value = !isMindmapView.value;
+  if (isMindmapView.value) {
+    nextTick(() => {
+      renderMindmap();
+    });
+  }
+}
+
+// 在 DOM 中查找并渲染 mermaid 代码块
+let isRenderingMermaid = false;
+async function renderMermaidInDom() {
+  if (!mindmapSvgRef.value || isRenderingMermaid) return;
+  const mermaidBlocks = mindmapSvgRef.value.querySelectorAll('code.language-mermaid');
+  if (mermaidBlocks.length === 0) return;
+
+  isRenderingMermaid = true;
+  for (const block of mermaidBlocks) {
+    const pre = block.closest('pre');
+    if (!pre || pre.dataset.mmRendered) continue;
+
+    const graphDefinition = block.textContent;
+    const id = `mm-mermaid-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+
+    try {
+      const { svg } = await mermaid.render(id, graphDefinition);
+      const wrapper = document.createElement('div');
+      wrapper.className = 'mermaid-diagram';
+      wrapper.innerHTML = svg;
+      pre.replaceWith(wrapper);
+    } catch (err) {
+      console.error('Mindmap mermaid 渲染失败:', err);
+      pre.dataset.mmRendered = 'failed';
+    }
+  }
+  isRenderingMermaid = false;
+}
+
+function setupMermaidObserver() {
+  if (mermaidObserver) {
+    mermaidObserver.disconnect();
+    mermaidObserver = null;
+  }
+  if (!mindmapSvgRef.value) return;
+
+  mermaidObserver = new MutationObserver(() => {
+    renderMermaidInDom();
+  });
+  mermaidObserver.observe(mindmapSvgRef.value, {
+    childList: true,
+    subtree: true,
+    characterData: true
+  });
+}
+
+async function renderMindmap() {
+  if (!mindmapSvgRef.value || !props.content) return;
+  const { root } = transformer.transform(props.content);
+
+  if (markmapInstance) {
+    markmapInstance.setData(root);
+    markmapInstance.fit();
+  } else {
+    markmapInstance = Markmap.create(mindmapSvgRef.value, { autoFit: true }, root);
+  }
+
+  // 渲染后处理 DOM 中的 mermaid 块
+  await nextTick();
+  setTimeout(() => {
+    renderMermaidInDom();
+    setupMermaidObserver();
+  }, 100);
+}
+
+// 当内容变化时更新思维导图
+watch(() => props.content, () => {
+  if (isMindmapView.value && markmapInstance) {
+    nextTick(() => {
+      renderMindmap();
+    });
+  }
+});
+
+onUnmounted(() => {
+  if (mermaidObserver) {
+    mermaidObserver.disconnect();
+    mermaidObserver = null;
+  }
+  if (markmapInstance) {
+    markmapInstance.destroy();
+    markmapInstance = null;
+  }
+});
 
 // 处理锚点链接点击：复制链接 + 滚动
 function handleAnchorClick(e) {
@@ -918,5 +1044,37 @@ watch(() => props.content, async () => {
 .copy-btn:hover {
   background: rgba(255, 255, 255, 1);
   color: #4f46e5;
+}
+
+/* 思维导图激活状态 */
+.copy-btn.mindmap-active {
+  background: rgba(79, 70, 229, 0.1);
+  color: #4f46e5;
+}
+
+/* 思维导图容器 */
+.mindmap-container {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  background: white;
+  border-radius: 8px;
+}
+
+.mindmap-svg {
+  width: 100%;
+  height: 100%;
+  min-height: 500px;
+}
+
+/* 思维导图中的 mermaid 图表 */
+.mindmap-container :deep(.mermaid-diagram) {
+  max-width: 400px;
+  overflow: hidden;
+}
+
+.mindmap-container :deep(.mermaid-diagram svg) {
+  max-width: 100%;
+  height: auto;
 }
 </style>

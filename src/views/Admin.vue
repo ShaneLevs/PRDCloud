@@ -3,7 +3,7 @@
     <!-- 顶部栏 -->
     <header class="admin-header">
       <div class="header-left">
-        <div class="brand" @click="$router.push('/')">
+        <div class="brand">
           <img src="/logo.png" alt="Logo" class="logo" />
           <span>PRD Cloud</span>
         </div>
@@ -520,7 +520,7 @@ onMounted(async () => {
   display: flex;
   align-items: center;
   gap: 8px;
-  cursor: pointer;
+  cursor: default;
   font-weight: 600;
   font-size: 16px;
   color: var(--td-text-color-primary);

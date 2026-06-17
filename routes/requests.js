@@ -5,10 +5,10 @@ import path from 'path';
 import archiver from 'archiver';
 import { scanRequests, getRequestDetail, getPrototypeFilePath } from '../services/fileScanner.js';
 
-// 去除 P- 和 S- 前缀
+// 去除 P-、S- 和 C- 前缀
 function stripPrefix(name) {
   if (!name) return name;
-  if (name.startsWith('P-') || name.startsWith('S-')) {
+  if (name.startsWith('P-') || name.startsWith('S-') || name.startsWith('C-')) {
     return name.substring(2);
   }
   return name;
@@ -33,7 +33,7 @@ router.get('/prototype/*', async (req, res) => {
     const workspace = req.workspace;
     const fullPath = decodeURIComponent(req.params[0]);
 
-    // 路径格式: P-项目/S-需求/原型/文件.html 或 S-需求/原型/文件.html
+    // 路径格式: C-分类/P-项目/S-需求/原型/文件.html 或 P-项目/S-需求/原型/文件.html 或 S-需求/原型/文件.html
     const prototypeIndex = fullPath.indexOf('/原型/');
     if (prototypeIndex === -1) {
       return res.status(400).json({ error: '无效的原型路径' });
