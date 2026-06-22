@@ -408,6 +408,11 @@ const STORAGE_KEY = 'markdown-viewer-toc-expanded';
 // 监听视图模式变化，在并排查看模式下自动收缩目录
 const isSplitMode = computed(() => props.viewMode === 'split');
 
+// 当 modelValue 变化时（如 URL 参数同步），自动根据文档名切换思维导图
+watch(() => props.modelValue, (newIndex) => {
+  autoMindmapForDoc(newIndex);
+});
+
 watch(() => props.viewMode, (newMode) => {
   if (newMode === 'split') {
     isTocExpanded.value = false;
@@ -436,6 +441,8 @@ onMounted(() => {
   }
   // 检测 URL hash 并滚动到对应标题
   handleHashScroll();
+  // 初始加载时根据文档名自动切换思维导图
+  autoMindmapForDoc(props.modelValue);
 });
 
 // 切换目录展开/收起状态
@@ -450,6 +457,23 @@ function toggleToc() {
 // 文档切换事件
 function onDocChange(index) {
   emit('change', index);
+  // 自动根据文档名切换思维导图视图
+  autoMindmapForDoc(index);
+}
+
+// 根据文档名自动切换思维导图视图
+function autoMindmapForDoc(index) {
+  const doc = props.docList[index];
+  if (doc?.name?.includes('思维导图')) {
+    if (!isMindmapView.value) {
+      isMindmapView.value = true;
+      nextTick(() => {
+        renderMindmap();
+      });
+    }
+  } else {
+    isMindmapView.value = false;
+  }
 }
 
 // 配置 marked
