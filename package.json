@@ -23,7 +23,8 @@
     "tdesign-icons-vue-next": "^0.3.0",
     "tdesign-vue-next": "^1.12.0",
     "vue": "^3.3.4",
-    "vue-router": "^4.2.4"
+    "vue-router": "^4.2.4",
+    "vuedraggable": "^4.1.0"
   },
   "devDependencies": {
     "@vitejs/plugin-vue": "^4.3.4",

@@ -9,6 +9,7 @@ import requestRoutes from './routes/requests.js';
 import starRoutes from './routes/stars.js';
 import mcpRoutes from './routes/mcp.js';
 import adminRoutes from './routes/admin.js';
+import groupRoutes from './routes/groups.js';
 import multer from 'multer';
 import iconv from 'iconv-lite';
 
@@ -39,6 +40,11 @@ app.use('/api/:workspace/stars', (req, res, next) => {
   req.workspace = req.params.workspace;
   next();
 }, starRoutes);
+
+app.use('/api/:workspace/groups', (req, res, next) => {
+  req.workspace = req.params.workspace;
+  next();
+}, groupRoutes);
 
 // MCP 路由：注入 workspace 参数
 app.use('/mcp/:workspace', (req, res, next) => {

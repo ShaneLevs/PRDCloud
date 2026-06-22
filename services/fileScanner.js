@@ -25,13 +25,6 @@ export async function scanWorkspaces() {
 }
 
 /**
- * 判断是否是分类文件夹（C- 开头）
- */
-function isCategoryFolder(name) {
-  return name.startsWith('C-');
-}
-
-/**
  * 判断是否是项目文件夹（P- 开头）
  */
 function isProjectFolder(name) {
@@ -95,44 +88,6 @@ async function getRequirementMeta(folderPath, folderName, parentPath = '') {
 }
 
 /**
- * 扫描分类文件夹内的项目和需求
- */
-async function scanCategory(categoryName, categoryPath) {
-  const entries = await fs.readdir(categoryPath, { withFileTypes: true });
-  const folders = entries.filter(e => e.isDirectory() && !e.name.startsWith('.'));
-
-  const items = [];
-  let totalRequirements = 0;
-
-  for (const folder of folders) {
-    const folderPath = path.join(categoryPath, folder.name);
-
-    if (isProjectFolder(folder.name)) {
-      const projectResult = await scanProject(folder.name, folderPath, categoryName);
-      if (projectResult.requirements.length > 0) {
-        items.push(projectResult);
-        totalRequirements += projectResult.requirements.length;
-      }
-    } else if (isRequirementFolder(folder.name)) {
-      const reqMeta = await getRequirementMeta(folderPath, folder.name, categoryName);
-      items.push(reqMeta);
-      totalRequirements++;
-    }
-  }
-
-  items.sort((a, b) => new Date(b.updateTime) - new Date(a.updateTime));
-
-  return {
-    id: categoryName,
-    name: categoryName,
-    type: 'category',
-    items,
-    requirementCount: totalRequirements,
-    updateTime: items.length ? items[0].updateTime : new Date().toISOString()
-  };
-}
-
-/**
  * 扫描所有项目和需求
  */
 export async function scanRequests(workspace) {
@@ -141,56 +96,45 @@ export async function scanRequests(workspace) {
     const entries = await fs.readdir(workspaceDir, { withFileTypes: true });
     const folders = entries.filter(e => e.isDirectory() && !e.name.startsWith('.'));
 
-    const categories = []; // C- 分组
-    const ungrouped = []; // 未分组的 P-/S-
+    const items = [];
     let totalRequirements = 0;
 
     for (const folder of folders) {
       const folderPath = path.join(workspaceDir, folder.name);
 
-      if (isCategoryFolder(folder.name)) {
-        // 分类文件夹：扫描内部的 P- 和 S-
-        const categoryResult = await scanCategory(folder.name, folderPath);
-        categories.push(categoryResult);
-        totalRequirements += categoryResult.requirementCount;
-      } else if (isProjectFolder(folder.name)) {
+      if (isProjectFolder(folder.name)) {
         const projectResult = await scanProject(folder.name, folderPath);
         if (projectResult.requirements.length > 0) {
-          ungrouped.push(projectResult);
+          items.push(projectResult);
           totalRequirements += projectResult.requirements.length;
         }
       } else if (isRequirementFolder(folder.name)) {
         const reqMeta = await getRequirementMeta(folderPath, folder.name);
-        ungrouped.push(reqMeta);
+        items.push(reqMeta);
         totalRequirements++;
       }
       // 其他文件夹忽略
     }
 
-    // 未分组按更新时间倒序
-    ungrouped.sort((a, b) => new Date(b.updateTime) - new Date(a.updateTime));
-    // 分组按更新时间倒序
-    categories.sort((a, b) => new Date(b.updateTime) - new Date(a.updateTime));
+    items.sort((a, b) => new Date(b.updateTime) - new Date(a.updateTime));
 
-    const projectCount = categories.reduce((sum, c) => sum + c.items.filter(r => r.type === 'project').length, 0)
-      + ungrouped.filter(r => r.type === 'project').length;
+    const projectCount = items.filter(r => r.type === 'project').length;
 
     return {
-      categories,
-      ungrouped,
+      items,
       projectCount,
       requirementCount: totalRequirements
     };
   } catch (error) {
     console.error('扫描需求失败:', error);
-    return { categories: [], ungrouped: [], projectCount: 0, requirementCount: 0 };
+    return { items: [], projectCount: 0, requirementCount: 0 };
   }
 }
 
 /**
  * 扫描项目文件夹
  */
-async function scanProject(projectName, projectPath, parentCategory = '') {
+async function scanProject(projectName, projectPath) {
   const stats = await fs.stat(projectPath);
   const entries = await fs.readdir(projectPath, { withFileTypes: true });
   const reqFolders = entries.filter(e => e.isDirectory() && isRequirementFolder(e.name));
@@ -201,7 +145,7 @@ async function scanProject(projectName, projectPath, parentCategory = '') {
   for (const reqFolder of reqFolders) {
     const reqPath = path.join(projectPath, reqFolder.name);
     try {
-      const reqMeta = await getRequirementMeta(reqPath, reqFolder.name, parentCategory ? `${parentCategory}/${projectName}` : projectName);
+      const reqMeta = await getRequirementMeta(reqPath, reqFolder.name, projectName);
       requirements.push(reqMeta);
 
       // 更新项目的最新时间
@@ -217,7 +161,7 @@ async function scanProject(projectName, projectPath, parentCategory = '') {
   requirements.sort((a, b) => new Date(b.updateTime) - new Date(a.updateTime));
 
   return {
-    id: parentCategory ? `${parentCategory}/${projectName}` : projectName,
+    id: projectName,
     name: projectName,
     type: 'project',
     requirementCount: requirements.length,

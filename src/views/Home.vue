@@ -40,7 +40,7 @@
       </div>
 
       <!-- 空状态 -->
-      <div v-else-if="!data.categories.length && !data.ungrouped.length" class="empty">
+      <div v-else-if="!data.items.length" class="empty">
         <FolderOpenIcon size="48px" />
         <p>将 P- 或 S- 开头的文件夹放入 data/ 目录即可开始</p>
       </div>
@@ -84,16 +84,135 @@
         </div>
         <div v-if="starredRequirements.length" class="divider"></div>
 
-        <!-- 未分组项目区域（最前面，不显示标题） -->
-        <div v-if="data.ungrouped.length" class="section">
+        <!-- 分组区域 -->
+        <draggable
+          v-if="groups.length"
+          v-model="groups"
+          item-key="name"
+          handle=".group-drag-handle"
+          :disabled="!isAdmin"
+          ghost-class="group-ghost"
+          @start="isDraggingGroups = true"
+          @end="handleGroupDragEnd"
+        >
+          <template #item="{ element: group }">
+            <div class="section group-section">
+              <h2 class="section-title group-title">
+                <span v-if="isAdmin" class="group-drag-handle" title="拖拽排序">⠿</span>
+                <!-- 分组名：普通模式 -->
+                <template v-if="!editingGroupName || editingGroupName !== group.name">
+                  {{ group.name }}
+                  <span v-if="isAdmin" class="group-edit-icon" @click="startEditGroupName(group)" title="编辑分组名">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+                  </span>
+                </template>
+                <!-- 分组名：编辑模式 -->
+                <template v-else>
+                  <span class="group-name-edit">
+                    <t-input v-model="editingGroupNewName" size="small" class="group-name-input" @keyup.enter="saveGroupName(group)" @keyup.escape="cancelEditGroupName" />
+                    <t-button variant="text" size="small" theme="primary" @click="saveGroupName(group)">确认</t-button>
+                    <t-button variant="text" size="small" @click="cancelEditGroupName">取消</t-button>
+                  </span>
+                </template>
+                <span class="group-count">{{ getGroupItems(group).length }}</span>
+                <span v-if="isAdmin" class="group-actions">
+                  <t-popconfirm theme="warning" content="确定解散该分组？成员不会被删除。" @confirm="handleDeleteGroup(group)">
+                    <t-button variant="text" size="small" theme="danger">解散分组</t-button>
+                  </t-popconfirm>
+                </span>
+              </h2>
+              <div class="divider"></div>
+              <div class="grid">
+                <template v-for="item in getGroupItems(group)" :key="item.id">
+                  <!-- 项目卡片 -->
+                  <div
+                    v-if="item.type === 'project'"
+                    class="card project-card"
+                    @click="openProjectDialog(item)"
+                  >
+                    <div v-if="isAdmin" class="card-top-actions" @click.stop>
+                      <t-popconfirm theme="warning" content="确定将该项移出分组？" @confirm="handleRemoveFromGroup(group, item.id)">
+                        <CloseIcon class="card-action-icon card-action-remove" title="移出分组" />
+                      </t-popconfirm>
+                    </div>
+                    <div class="card-main">
+                      <h3 class="name">
+                        {{ stripPrefix(item.name) }}
+                        <t-tag theme="warning" variant="light" size="small">项目</t-tag>
+                      </h3>
+                      <div class="card-bottom">
+                        <span class="req-count">{{ item.requirementCount }} 个需求</span>
+                        <ChevronRightIcon class="expand-icon" />
+                      </div>
+                    </div>
+                  </div>
+
+                  <!-- 需求卡片 -->
+                  <div
+                    v-else
+                    class="card"
+                    @click="goToDetail(item.id)"
+                  >
+                    <div v-if="isAdmin" class="card-top-actions" @click.stop>
+                      <t-popconfirm theme="warning" content="确定将该项移出分组？" @confirm="handleRemoveFromGroup(group, item.id)">
+                        <CloseIcon class="card-action-icon card-action-remove" title="移出分组" />
+                      </t-popconfirm>
+                    </div>
+                    <div class="card-main">
+                      <h3 class="name">
+                        {{ stripPrefix(item.name) }}
+                        <t-tag theme="primary" size="small">需求</t-tag>
+                      </h3>
+                      <div class="card-bottom">
+                        <div class="tags">
+                          <t-tag v-if="item.hasDoc" theme="primary" variant="light" size="small">文档 {{ item.docList.length }}</t-tag>
+                          <t-tag v-if="item.hasPrototype" theme="success" variant="light" size="small">原型 {{ item.prototypeCount || 0 }}</t-tag>
+                        </div>
+                        <div class="card-actions">
+                          <span class="time">{{ formatRelativeTime(item.updateTime) }}</span>
+                          <span class="star-action" @click.stop="handleToggleStar(item.name)">
+                            <StarFilledIcon
+                              v-if="stars.includes(item.name)"
+                              class="star starred"
+                            />
+                            <StarIcon
+                              v-else
+                              class="star"
+                            />
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                    <ChevronRightIcon class="arrow" />
+                  </div>
+                </template>
+              </div>
+            </div>
+          </template>
+        </draggable>
+
+        <!-- 新建分组按钮（管理员） -->
+        <div v-if="isAdmin && groups.length" class="section">
+          <t-button variant="outline" @click="openCreateGroupDialog">+ 新建分组</t-button>
+        </div>
+
+        <!-- 未分组区域 -->
+        <div v-if="ungroupedItems.length" class="section">
+          <h2 v-if="groups.length" class="section-title">
+            未分组
+          </h2>
+          <div v-if="groups.length" class="divider"></div>
           <div class="grid">
-            <template v-for="item in data.ungrouped" :key="item.id">
+            <template v-for="item in ungroupedItems" :key="item.id">
               <!-- 项目卡片 -->
               <div
                 v-if="item.type === 'project'"
                 class="card project-card"
                 @click="openProjectDialog(item)"
               >
+                <div v-if="isAdmin" class="card-top-actions" @click.stop>
+                  <AddIcon class="card-action-icon card-action-add" title="加入分组" @click="openAddToGroupDialog(item)" />
+                </div>
                 <div class="card-main">
                   <h3 class="name">
                     {{ stripPrefix(item.name) }}
@@ -106,12 +225,15 @@
                 </div>
               </div>
 
-              <!-- 独立需求卡片 -->
+              <!-- 需求卡片 -->
               <div
                 v-else
                 class="card"
                 @click="goToDetail(item.id)"
               >
+                <div v-if="isAdmin" class="card-top-actions" @click.stop>
+                  <AddIcon class="card-action-icon card-action-add" title="加入分组" @click="openAddToGroupDialog(item)" />
+                </div>
                 <div class="card-main">
                   <h3 class="name">
                     {{ stripPrefix(item.name) }}
@@ -143,67 +265,9 @@
           </div>
         </div>
 
-        <!-- 分类分组 -->
-        <div v-for="category in data.categories" :key="category.id" class="section">
-          <h2 class="section-title">
-            {{ stripCategoryPrefix(category.name) }}
-          </h2>
-          <div class="divider"></div>
-          <div class="grid">
-            <template v-for="item in category.items" :key="item.id">
-              <!-- 项目卡片 -->
-              <div
-                v-if="item.type === 'project'"
-                class="card project-card"
-                @click="openProjectDialog(item)"
-              >
-                <div class="card-main">
-                  <h3 class="name">
-                    {{ stripPrefix(item.name) }}
-                    <t-tag theme="warning" variant="light" size="small">项目</t-tag>
-                  </h3>
-                  <div class="card-bottom">
-                    <span class="req-count">{{ item.requirementCount }} 个需求</span>
-                    <ChevronRightIcon class="expand-icon" />
-                  </div>
-                </div>
-              </div>
-
-              <!-- 独立需求卡片 -->
-              <div
-                v-else
-                class="card"
-                @click="goToDetail(item.id)"
-              >
-                <div class="card-main">
-                  <h3 class="name">
-                    {{ stripPrefix(item.name) }}
-                    <t-tag theme="primary" size="small">需求</t-tag>
-                  </h3>
-                  <div class="card-bottom">
-                    <div class="tags">
-                      <t-tag v-if="item.hasDoc" theme="primary" variant="light" size="small">文档 {{ item.docList.length }}</t-tag>
-                      <t-tag v-if="item.hasPrototype" theme="success" variant="light" size="small">原型 {{ item.prototypeCount || 0 }}</t-tag>
-                    </div>
-                    <div class="card-actions">
-                      <span class="time">{{ formatRelativeTime(item.updateTime) }}</span>
-                      <span class="star-action" @click.stop="handleToggleStar(item.name)">
-                        <StarFilledIcon
-                          v-if="stars.includes(item.name)"
-                          class="star starred"
-                        />
-                        <StarIcon
-                          v-else
-                          class="star"
-                        />
-                      </span>
-                    </div>
-                  </div>
-                </div>
-                <ChevronRightIcon class="arrow" />
-              </div>
-            </template>
-          </div>
+        <!-- 管理员新建分组按钮（无分组时） -->
+        <div v-if="isAdmin && !groups.length" class="section">
+          <t-button variant="outline" @click="openCreateGroupDialog">+ 新建分组</t-button>
         </div>
       </div>
     </main>
@@ -279,6 +343,64 @@
         </p>
       </div>
     </t-dialog>
+
+    <!-- 分组编辑/新建弹窗 -->
+    <t-dialog
+      v-model:visible="groupDialogVisible"
+      :header="groupDialogTitle"
+      width="560px"
+      class="group-dialog"
+      :footer="false"
+    >
+      <div class="group-form">
+        <div class="group-form-field">
+          <label class="group-form-label">分组名称</label>
+          <t-input v-model="groupFormName" placeholder="输入分组名称" />
+        </div>
+        <div v-if="groupFormItems.length" class="group-form-field">
+          <label class="group-form-label">分组成员</label>
+          <div class="group-member-list">
+            <div v-for="(itemId, index) in groupFormItems" :key="itemId" class="group-member-item">
+              <span class="group-member-name">{{ getItemName(itemId) }}</span>
+              <t-button variant="text" size="small" theme="danger" @click="removeGroupItem(index)">移除</t-button>
+            </div>
+          </div>
+        </div>
+        <div class="group-form-actions">
+          <t-button theme="primary" @click="handleSaveGroup">保存</t-button>
+          <t-button variant="outline" @click="groupDialogVisible = false">取消</t-button>
+        </div>
+      </div>
+    </t-dialog>
+
+    <!-- 加入分组弹窗 -->
+    <t-dialog
+      v-model:visible="addToGroupDialogVisible"
+      header="加入分组"
+      width="420px"
+      class="add-to-group-dialog"
+      :footer="false"
+    >
+      <div class="add-to-group-content">
+        <div v-if="groups.length" class="add-to-group-list">
+          <div
+            v-for="group in groups"
+            :key="group.name"
+            class="add-to-group-item"
+            @click="handleAddToGroup(group.name)"
+          >
+            <span class="add-to-group-name">{{ group.name }}</span>
+            <span class="add-to-group-count">{{ group.items.length }} 项</span>
+          </div>
+        </div>
+        <div v-else class="add-to-group-empty">暂无分组，请创建新分组</div>
+        <div class="divider" style="margin: 12px 0;"></div>
+        <div class="add-to-group-new">
+          <t-input v-model="newGroupName" placeholder="新建分组名称" />
+          <t-button theme="primary" size="small" @click="handleCreateAndAddToGroup">创建并加入</t-button>
+        </div>
+      </div>
+    </t-dialog>
   </div>
 </template>
 
@@ -288,12 +410,16 @@ import { useRouter, useRoute } from 'vue-router';
 import { getRequests } from '../api/requests.js';
 import { getStars, toggleStar } from '../api/stars.js';
 import { getWorkspaces } from '../api/workspaces.js';
-import { FolderOpenIcon, ChevronRightIcon, ChevronDownIcon, StarIcon, StarFilledIcon, SettingIcon, InfoCircleIcon } from 'tdesign-icons-vue-next';
+import { getGroups, createGroup, updateGroup, deleteGroup, reorderGroups } from '../api/groups.js';
+import { MessagePlugin, Popconfirm } from 'tdesign-vue-next';
+import draggable from 'vuedraggable';
+import { FolderOpenIcon, ChevronRightIcon, ChevronDownIcon, StarIcon, StarFilledIcon, SettingIcon, InfoCircleIcon, CloseIcon, AddIcon } from 'tdesign-icons-vue-next';
 
 const router = useRouter();
 const route = useRoute();
-const data = ref({ categories: [], ungrouped: [], projectCount: 0, requirementCount: 0 });
+const data = ref({ items: [], projectCount: 0, requirementCount: 0 });
 const stars = ref([]);
+const groups = ref([]);
 const workspaces = ref([]);
 const loading = ref(true);
 const projectDialogVisible = ref(false);
@@ -326,28 +452,10 @@ function stripPrefix(name) {
   return name;
 }
 
-// 去掉 C- 前缀
-function stripCategoryPrefix(name) {
-  if (!name) return name;
-  if (name.startsWith('C-')) {
-    return name.substring(2);
-  }
-  return name;
-}
-
-// 所有需求（包括项目内的、分类内的）
+// 所有需求（包括项目内的）
 const allRequirements = computed(() => {
   const reqs = [];
-  for (const category of data.value.categories) {
-    for (const item of category.items) {
-      if (item.type === 'project') {
-        reqs.push(...item.requirements);
-      } else {
-        reqs.push(item);
-      }
-    }
-  }
-  for (const item of data.value.ungrouped) {
+  for (const item of data.value.items) {
     if (item.type === 'project') {
       reqs.push(...item.requirements);
     } else {
@@ -361,6 +469,41 @@ const allRequirements = computed(() => {
 const starredRequirements = computed(() => {
   return allRequirements.value.filter(req => stars.value.includes(req.name));
 });
+
+// 已被分组的 item id 集合
+const groupedItemIds = computed(() => {
+  const ids = new Set();
+  for (const group of groups.value) {
+    for (const itemId of group.items) {
+      ids.add(itemId);
+    }
+  }
+  return ids;
+});
+
+// 未分组的 items
+const ungroupedItems = computed(() => {
+  return data.value.items.filter(item => !groupedItemIds.value.has(item.id));
+});
+
+// 分组管理弹窗状态
+const groupDialogVisible = ref(false);
+const groupDialogTitle = ref('');
+const editingGroup = ref(null); // null = 新建, 非null = 编辑
+const groupFormName = ref('');
+const groupFormItems = ref([]);
+
+// 加入分组弹窗状态
+const addToGroupDialogVisible = ref(false);
+const addToGroupTarget = ref(null); // 要加入分组的 item
+const newGroupName = ref('');
+
+// 分组排序拖拽状态
+const isDraggingGroups = ref(false);
+
+// 分组名内联编辑状态
+const editingGroupName = ref(null); // 正在编辑的分组名，null 表示未编辑
+const editingGroupNewName = ref('');
 
 onMounted(async () => {
   try {
@@ -405,6 +548,195 @@ async function handleToggleStar(name) {
   }
 }
 
+// === 分组管理 ===
+
+// 打开新建分组弹窗
+function openCreateGroupDialog() {
+  editingGroup.value = null;
+  groupFormName.value = '';
+  groupFormItems.value = [];
+  groupDialogTitle.value = '新建分组';
+  groupDialogVisible.value = true;
+}
+
+// 打开编辑分组弹窗
+function openEditGroupDialog(group) {
+  editingGroup.value = group;
+  groupFormName.value = group.name;
+  groupFormItems.value = [...group.items];
+  groupDialogTitle.value = '编辑分组';
+  groupDialogVisible.value = true;
+}
+
+// 获取 item 名称用于显示
+function getItemName(itemId) {
+  const item = data.value.items.find(i => i.id === itemId);
+  return item ? stripPrefix(item.name) : itemId;
+}
+
+// 移除分组中的成员
+function removeGroupItem(index) {
+  groupFormItems.value.splice(index, 1);
+}
+
+// 保存分组（新建或编辑）
+async function handleSaveGroup() {
+  const name = groupFormName.value.trim();
+  if (!name) {
+    MessagePlugin.error('分组名称不能为空');
+    return;
+  }
+
+  try {
+    if (editingGroup.value) {
+      // 编辑：更新名称和 items
+      const result = await updateGroup(currentWorkspace.value, editingGroup.value.name, {
+        newName: name,
+        items: groupFormItems.value
+      });
+      groups.value = result.groups;
+      MessagePlugin.success('分组已更新');
+    } else {
+      // 新建
+      const result = await createGroup(currentWorkspace.value, name);
+      // 新建后如果有成员，更新 items
+      if (groupFormItems.value.length > 0) {
+        const updateResult = await updateGroup(currentWorkspace.value, name, {
+          items: groupFormItems.value
+        });
+        groups.value = updateResult.groups;
+      } else {
+        groups.value = result.groups;
+      }
+      MessagePlugin.success('分组已创建');
+    }
+    groupDialogVisible.value = false;
+  } catch (error) {
+    MessagePlugin.error(error.message);
+  }
+}
+
+// 删除分组
+async function handleDeleteGroup(group) {
+  try {
+    const result = await deleteGroup(currentWorkspace.value, group.name);
+    groups.value = result.groups;
+    MessagePlugin.success('分组已解散');
+  } catch (error) {
+    MessagePlugin.error(error.message);
+  }
+}
+
+// 开始编辑分组名
+function startEditGroupName(group) {
+  editingGroupName.value = group.name;
+  editingGroupNewName.value = group.name;
+}
+
+// 保存分组名
+async function saveGroupName(group) {
+  const newName = editingGroupNewName.value.trim();
+  if (!newName) {
+    MessagePlugin.error('分组名称不能为空');
+    return;
+  }
+  if (newName === group.name) {
+    editingGroupName.value = null;
+    return;
+  }
+  try {
+    const result = await updateGroup(currentWorkspace.value, group.name, { newName });
+    groups.value = result.groups;
+    editingGroupName.value = null;
+    MessagePlugin.success('分组名已更新');
+  } catch (error) {
+    MessagePlugin.error(error.message);
+  }
+}
+
+// 取消编辑分组名
+function cancelEditGroupName() {
+  editingGroupName.value = null;
+}
+
+// 将 item 从分组中移除
+async function handleRemoveFromGroup(group, itemId) {
+  try {
+    const newItems = group.items.filter(id => id !== itemId);
+    const result = await updateGroup(currentWorkspace.value, group.name, { items: newItems });
+    groups.value = result.groups;
+    MessagePlugin.success('已移出分组');
+  } catch (error) {
+    MessagePlugin.error(error.message);
+  }
+}
+
+// 分组排序变更
+async function handleGroupDragEnd() {
+  isDraggingGroups.value = false;
+  try {
+    const orderedNames = groups.value.map(g => g.name);
+    const result = await reorderGroups(currentWorkspace.value, orderedNames);
+    groups.value = result.groups;
+  } catch (error) {
+    MessagePlugin.error('排序保存失败');
+  }
+}
+
+// 打开加入分组弹窗
+function openAddToGroupDialog(item) {
+  addToGroupTarget.value = item;
+  newGroupName.value = '';
+  addToGroupDialogVisible.value = true;
+}
+
+// 将 item 加入指定分组
+async function handleAddToGroup(groupName) {
+  if (!addToGroupTarget.value) return;
+  const group = groups.value.find(g => g.name === groupName);
+  if (!group) return;
+  if (group.items.includes(addToGroupTarget.value.id)) {
+    MessagePlugin.warning('该项目已在该分组中');
+    return;
+  }
+
+  try {
+    const result = await updateGroup(currentWorkspace.value, groupName, {
+      items: [...group.items, addToGroupTarget.value.id]
+    });
+    groups.value = result.groups;
+    addToGroupDialogVisible.value = false;
+    MessagePlugin.success(`已加入「${groupName}」`);
+  } catch (error) {
+    MessagePlugin.error(error.message);
+  }
+}
+
+// 新建分组并将当前 item 加入
+async function handleCreateAndAddToGroup() {
+  const name = newGroupName.value.trim();
+  if (!name) {
+    MessagePlugin.error('分组名称不能为空');
+    return;
+  }
+  try {
+    const result = await createGroup(currentWorkspace.value, name);
+    groups.value = result.groups;
+    // 然后加入
+    await handleAddToGroup(name);
+    newGroupName.value = '';
+  } catch (error) {
+    MessagePlugin.error(error.message);
+  }
+}
+
+// 获取分组中的 items 详情
+function getGroupItems(group) {
+  return group.items
+    .map(id => data.value.items.find(item => item.id === id))
+    .filter(Boolean);
+}
+
 function switchWorkspace(ws) {
   router.push(`/ws/${encodeURIComponent(ws)}`);
 }
@@ -413,12 +745,14 @@ async function loadWorkspaceData() {
   if (!currentWorkspace.value) return;
   loading.value = true;
   try {
-    const [result, starList] = await Promise.all([
+    const [result, starList, groupList] = await Promise.all([
       getRequests(currentWorkspace.value),
-      getStars(currentWorkspace.value)
+      getStars(currentWorkspace.value),
+      getGroups(currentWorkspace.value)
     ]);
     data.value = result;
     stars.value = starList;
+    groups.value = groupList;
     projectDialogVisible.value = false;
   } catch (error) {
     console.error(error);
@@ -658,6 +992,7 @@ function fallbackCopy(text) {
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
   transition: all 0.2s ease;
   min-height: 100px;
+  position: relative;
 }
 
 .card:hover {
@@ -908,6 +1243,223 @@ function fallbackCopy(text) {
 
 .mcp-note strong {
   color: #666;
+}
+
+/* 分组区域 */
+.group-section {
+  position: relative;
+}
+
+.group-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.group-drag-handle {
+  cursor: grab;
+  color: #ccc;
+  font-size: 16px;
+  line-height: 1;
+  user-select: none;
+  transition: color 0.2s;
+}
+
+.group-drag-handle:hover {
+  color: #999;
+}
+
+.group-drag-handle:active {
+  cursor: grabbing;
+}
+
+.group-count {
+  font-size: 12px;
+  color: #999;
+  font-weight: 400;
+}
+
+.group-actions {
+  margin-left: auto;
+  display: flex;
+  gap: 4px;
+}
+
+.group-ghost {
+  opacity: 0.4;
+  background: #f0efff;
+  border-radius: 12px;
+}
+
+/* 卡片右上角操作区 */
+.card-top-actions {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  z-index: 2;
+  display: flex;
+  gap: 4px;
+}
+
+.card-action-icon {
+  width: 20px;
+  height: 20px;
+  cursor: pointer;
+  border-radius: 50%;
+  padding: 2px;
+  transition: all 0.2s;
+}
+
+.card-action-remove {
+  color: #999;
+}
+
+.card-action-remove:hover {
+  color: #ef4444;
+  background: #fee2e2;
+}
+
+.card-action-add {
+  color: #4f46e5;
+}
+
+.card-action-add:hover {
+  color: #4338ca;
+  background: #eef2ff;
+}
+
+/* 卡片需要 relative 定位以支持右上角绝对定位 */
+/* 分组名编辑图标 */
+.group-edit-icon {
+  display: inline-flex;
+  align-items: center;
+  cursor: pointer;
+  color: #bbb;
+  transition: color 0.2s;
+  margin-left: 4px;
+}
+
+.group-edit-icon:hover {
+  color: #4f46e5;
+}
+
+.group-edit-icon svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* 分组名内联编辑 */
+.group-name-edit {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.group-name-input {
+  width: 180px;
+}
+
+/* 分组编辑弹窗 */
+.group-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.group-form-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.group-form-label {
+  font-size: 14px;
+  font-weight: 500;
+  color: #333;
+}
+
+.group-member-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 200px;
+  overflow-y: auto;
+}
+
+.group-member-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  background: #f8f9fa;
+  border-radius: 6px;
+  font-size: 13px;
+}
+
+.group-member-name {
+  color: #333;
+}
+
+.group-form-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  padding-top: 8px;
+  border-top: 1px solid #e8e8e8;
+}
+
+/* 加入分组弹窗 */
+.add-to-group-content {
+  display: flex;
+  flex-direction: column;
+}
+
+.add-to-group-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 200px;
+  overflow-y: auto;
+}
+
+.add-to-group-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  background: #f8f9fa;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.add-to-group-item:hover {
+  background: #eef2ff;
+  border-color: #4f46e5;
+}
+
+.add-to-group-name {
+  font-size: 14px;
+  font-weight: 500;
+  color: #333;
+}
+
+.add-to-group-count {
+  font-size: 12px;
+  color: #999;
+}
+
+.add-to-group-empty {
+  text-align: center;
+  color: #999;
+  font-size: 13px;
+  padding: 12px 0;
+}
+
+.add-to-group-new {
+  display: flex;
+  gap: 8px;
+  align-items: center;
 }
 
 /* 响应式 */
