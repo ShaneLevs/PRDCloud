@@ -48,7 +48,7 @@
     </header>
 
     <!-- 内容区域 -->
-    <main class="content" :class="{ 'split-mode': viewMode === 'split' }" ref="contentRef">
+    <main class="content" :class="{ 'split-mode': viewMode === 'split', 'resizing': isResizing }" ref="contentRef">
       <!-- 文档区域 -->
       <div
         class="doc-panel"
@@ -67,6 +67,16 @@
           />
           <t-empty v-else description="暂无文档" />
         </div>
+      </div>
+
+      <!-- 分割线（并排模式） -->
+      <div
+        v-if="viewMode === 'split'"
+        class="splitter"
+        @mousedown="startResize"
+        :class="{ 'resizing': isResizing }"
+      >
+        <div class="splitter-handle"></div>
       </div>
 
       <!-- 原型区域 -->
@@ -108,16 +118,6 @@
         </div>
         <t-empty v-else-if="viewMode !== 'doc'" description="暂无原型" />
       </div>
-
-      <!-- 分割线（并排模式） -->
-      <div
-        v-if="viewMode === 'split'"
-        class="splitter"
-        @mousedown="startResize"
-        :class="{ 'resizing': isResizing }"
-      >
-        <div class="splitter-handle"></div>
-      </div>
     </main>
   </div>
 </template>
@@ -149,6 +149,7 @@ const viewMode = ref('split'); // 'doc' | 'prototype' | 'split'
 const isFullscreen = ref(false); // 全屏沉浸模式状态
 const currentDocIndex = ref(0);
 const currentPrototypePath = ref('');
+const viewModeInitialized = ref(false); // 防止初始化时 watcher 覆盖 URL
 
 const currentWorkspace = computed(() => decodeURIComponent(route.params.workspace || ''));
 const requestId = computed(() => route.params.path || '');
@@ -159,7 +160,7 @@ const isAdmin = computed(() => {
 
 // 拖动调整宽度相关
 const contentRef = ref(null);
-const leftPanelWidth = ref(50); // 默认左侧占 50%
+const leftPanelWidth = ref(Number(localStorage.getItem('splitPanelWidth')) || 50); // 从浏览器存储恢复，默认左侧占 50%
 const isResizing = ref(false);
 
 const currentDoc = computed(() => {
@@ -228,6 +229,7 @@ function startResize(e) {
     isResizing.value = false;
     document.body.style.cursor = '';
     document.body.style.userSelect = '';
+    localStorage.setItem('splitPanelWidth', String(Math.round(leftPanelWidth.value)));
     document.removeEventListener('mousemove', onMouseMove);
     document.removeEventListener('mouseup', onMouseUp);
   }
@@ -240,6 +242,11 @@ function startResize(e) {
 watch(viewMode, (newMode) => {
   if (newMode !== 'prototype' && isFullscreen.value) {
     exitFullscreen();
+  }
+  // 初始化完成后才同步视图模式到 URL
+  if (viewModeInitialized.value) {
+    const query = { ...route.query, view: newMode };
+    router.replace({ query });
   }
 });
 
@@ -283,23 +290,30 @@ onMounted(async () => {
     const urlProto = route.query.proto;
     const urlFullscreen = route.query.fullscreen === '1';
 
-    if (urlView === 'prototype' && hasPrototype) {
-      viewMode.value = 'prototype';
-      // 选择指定的原型文件
-      if (urlProto && request.value.prototypeFiles.some(f => f.path === urlProto)) {
-        currentPrototypePath.value = urlProto;
+    if (urlView && ['doc', 'split', 'prototype'].includes(urlView)) {
+      // URL 指定了有效的视图模式，优先使用
+      viewMode.value = urlView;
+      if (urlView === 'prototype' || urlView === 'split') {
+        // 选择指定的原型文件
+        if (urlProto && request.value.prototypeFiles?.some(f => f.path === urlProto)) {
+          currentPrototypePath.value = urlProto;
+        }
+        // 自动全屏（仅原型模式）
+        if (urlFullscreen && urlView === 'prototype') {
+          isFullscreen.value = true;
+        }
       }
-      // 自动全屏
-      if (urlFullscreen) {
-        isFullscreen.value = true;
+    } else {
+      // 无 URL 指定，智能选择默认视图
+      if (hasDoc) {
+        viewMode.value = 'doc';
+      } else if (hasPrototype) {
+        viewMode.value = 'prototype';
       }
-    } else if (hasDoc) {
-      // 有文档时，默认使用文档视图
-      viewMode.value = 'doc';
-    } else if (hasPrototype) {
-      // 只有原型，使用原型视图
-      viewMode.value = 'prototype';
     }
+
+    // 初始化完成，后续 viewMode 变更同步到 URL
+    viewModeInitialized.value = true;
   } catch (error) {
     console.error(error);
   } finally {
@@ -478,7 +492,13 @@ async function handleDownload() {
   height: 100%;
   overflow-y: auto;
   overflow-x: hidden;
-  transition: all 0.3s ease;
+  transition: width 0.3s ease;
+}
+
+/* 拖拽时禁用过渡动画 */
+.content.resizing .doc-panel,
+.content.resizing .prototype-panel {
+  transition: none !important;
 }
 
 .doc-panel.hidden,
@@ -525,23 +545,27 @@ async function handleDownload() {
 }
 
 .splitter {
-  width: 8px;
-  background: transparent;
+  width: 12px;
+  background: #f0f0f0;
   cursor: col-resize;
   position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
   z-index: 10;
+  flex-shrink: 0;
+  border-left: 1px solid #e8e8e8;
+  border-right: 1px solid #e8e8e8;
 }
 
 .splitter::before {
   content: '';
   position: absolute;
-  left: 3px;
-  width: 2px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 4px;
   height: 100%;
-  background: #e0e0e0;
+  background: #d4d4d4;
   transition: background 0.2s;
 }
 
@@ -552,17 +576,20 @@ async function handleDownload() {
 
 .splitter-handle {
   width: 4px;
-  height: 40px;
-  background: #ccc;
+  height: 48px;
+  background: #999;
   border-radius: 2px;
-  opacity: 0;
-  transition: opacity 0.2s, background 0.2s;
+  opacity: 0.6;
+  transition: opacity 0.2s, background 0.2s, height 0.2s;
+  position: relative;
+  z-index: 1;
 }
 
 .splitter:hover .splitter-handle,
 .splitter.resizing .splitter-handle {
   opacity: 1;
   background: #4f46e5;
+  height: 60px;
 }
 
 /* 拖动时添加遮罩，防止 iframe 捕获鼠标事件 */
