@@ -37,9 +37,9 @@
             :key="item.id"
             class="toc-item"
             :class="`toc-level-${item.level}`"
-            @click="scrollToHeading(item.id)"
           >
-            {{ item.text }}
+            <span class="toc-item-text" @click="scrollToHeading(item.id)">{{ item.text }}</span>
+            <span class="toc-item-anchor" @click.stop="copyHeadingLink(item.id)" title="复制链接">#</span>
           </div>
         </nav>
       </template>
@@ -64,19 +64,6 @@
 
     <!-- 内容区域 -->
     <div class="markdown-content-wrapper">
-      <!-- 移动端文档切换器（小屏时侧边栏隐藏，需要在内容区顶部提供切换） -->
-      <div v-if="docList.length > 1" class="mobile-doc-switcher">
-        <t-radio-group v-model="localDocIndex" variant="primary-filled" size="medium" @change="onDocChange">
-          <t-radio-button
-            v-for="(doc, index) in docList"
-            :key="index"
-            :value="index"
-            :title="doc.name"
-          >
-            {{ doc.name }}
-          </t-radio-button>
-        </t-radio-group>
-      </div>
       <!-- 复制按钮 -->
       <div class="copy-btn-wrapper" v-if="content">
         <t-tooltip content="思维导图" placement="top">
@@ -121,8 +108,16 @@
           </t-button>
         </t-tooltip>
       </div>
-      <!-- Markdown 内容 -->
-      <div ref="contentRef" class="markdown-viewer" v-show="!isMindmapView" v-html="renderedContent" @click="handleAnchorClick"></div>
+      <!-- Markdown 内容 - 使用 TDesign ChatMarkdown 组件 -->
+      <div ref="contentRef" class="markdown-viewer" v-show="!isMindmapView">
+        <ChatMarkdown
+          v-if="content"
+          :content="content"
+          :options="cherryOptions"
+          class="chat-markdown-content"
+        />
+        <div v-else class="empty-content">暂无内容</div>
+      </div>
       <!-- 思维导图视图 -->
       <div v-show="isMindmapView" class="mindmap-container">
         <svg ref="mindmapSvgRef" class="mindmap-svg"></svg>
@@ -133,12 +128,49 @@
 
 <script setup>
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue';
-import { marked } from 'marked';
-import mermaid from 'mermaid';
+import { ChatMarkdown } from '@tdesign-vue-next/chat';
 import { ChevronUpIcon, ChevronDownIcon, FileCopyIcon, CheckCircleIcon, LinkIcon } from 'tdesign-icons-vue-next';
-import { MessagePlugin, Tooltip as TTooltip } from 'tdesign-vue-next';
+import { MessagePlugin } from 'tdesign-vue-next';
 import { Transformer } from 'markmap-lib';
 import { Markmap } from 'markmap-view';
+
+// ============================================================
+// Mermaid 插件注册
+// ============================================================
+import mermaidPlugin from 'cherry-markdown/dist/addons/cherry-code-block-mermaid-plugin.esm.js';
+
+if (window.Cherry?.config?.defaults && mermaidPlugin?.install) {
+  mermaidPlugin.install(window.Cherry.config.defaults, {
+    mermaid: window.mermaid,
+    mermaidAPI: window.mermaid,
+    mermaidCanvasAppendDom: document.body
+  });
+}
+
+// ============================================================
+// highlight.js — 自定义代码块语法高亮
+// ============================================================
+import hljs from 'highlight.js/lib/core';
+import bash from 'highlight.js/lib/languages/bash';
+import css from 'highlight.js/lib/languages/css';
+import javascript from 'highlight.js/lib/languages/javascript';
+import json from 'highlight.js/lib/languages/json';
+import python from 'highlight.js/lib/languages/python';
+import sql from 'highlight.js/lib/languages/sql';
+import typescript from 'highlight.js/lib/languages/typescript';
+import xml from 'highlight.js/lib/languages/xml';
+import yaml from 'highlight.js/lib/languages/yaml';
+
+hljs.registerLanguage('bash', bash);
+hljs.registerLanguage('css', css);
+hljs.registerLanguage('javascript', javascript);
+hljs.registerLanguage('json', json);
+hljs.registerLanguage('python', python);
+hljs.registerLanguage('sql', sql);
+hljs.registerLanguage('typescript', typescript);
+hljs.registerLanguage('xml', xml);
+hljs.registerLanguage('html', xml);
+hljs.registerLanguage('yaml', yaml);
 
 const props = defineProps({
   content: {
@@ -170,7 +202,135 @@ const props = defineProps({
 const emit = defineEmits(['update:modelValue', 'change']);
 
 const contentRef = ref(null);
+
+/**
+ * 自定义代码块渲染器
+ * 使用 highlight.js 进行语法高亮，提供复制按钮、语言标签
+ */
+function customCodeBlockRenderer(code, sign, cherry, lang) {
+  // 高亮代码
+  let highlighted = '';
+  try {
+    if (lang && hljs.getLanguage(lang)) {
+      highlighted = hljs.highlight(code, { language: lang, ignoreIllegals: true }).value;
+    } else {
+      highlighted = hljs.highlightAuto(code).value;
+    }
+  } catch (e) {
+    highlighted = code
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+  }
+
+  const blockId = `cb-${sign.slice(0, 8)}`;
+  const langLabel = lang || 'text';
+
+  return `
+    <div class="hljs-code-block" style="margin:16px 0;border-radius:8px;overflow:hidden;border:1px solid #e1e4e8;font-family:'SF Mono',Monaco,'Cascadia Code',Consolas,'Courier New',monospace;font-size:13px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 16px;background:#f6f8fa;border-bottom:1px solid #e1e4e8;">
+        <span style="font-weight:600;font-size:12px;color:#57606a;letter-spacing:0.5px;">${langLabel.toUpperCase()}</span>
+        <button class="hljs-copy-btn" style="background:none;border:1px solid #d0d7de;border-radius:6px;padding:2px 10px;font-size:12px;color:#57606a;cursor:pointer;font-family:inherit;line-height:1.6;">复制</button>
+      </div>
+      <pre style="margin:0;background:#fff;overflow-x:auto;white-space:pre-wrap;word-wrap:break-word;"><code id="${blockId}" class="hljs language-${langLabel}" style="display:block;padding:16px;color:#24292f;background:#fff;line-height:1.6;tab-size:4;white-space:pre-wrap;word-break:break-word;">${highlighted}</code></pre>
+      <style>
+        .hljs{color:#24292f;background:#fff}
+        .hljs-comment,.hljs-quote{color:#6a737d;font-style:italic}
+        .hljs-keyword,.hljs-selector-tag,.hljs-addition{color:#d73a49}
+        .hljs-number,.hljs-string,.hljs-meta .hljs-meta-string,.hljs-literal,.hljs-doctag,.hljs-regexp{color:#005cc5}
+        .hljs-title,.hljs-section,.hljs-name,.hljs-selector-id,.hljs-selector-class{color:#6f42c1}
+        .hljs-attribute,.hljs-attr,.hljs-variable,.hljs-template-variable,.hljs-class .hljs-title,.hljs-type{color:#e36209}
+        .hljs-symbol,.hljs-bullet,.hljs-link,.hljs-subst,.hljs-meta{color:#6f42c1}
+        .hljs-deletion{color:#d73a49}
+        .hljs-built_in,.hljs-params{color:#6f42c1}
+        .hljs-string{color:#032f62}
+        .hljs-emphasis{font-style:italic}
+        .hljs-strong{font-weight:bold}
+      </style>
+    </div>
+  `;
+}
+
+/**
+ * 为自定义代码块绑定复制按钮事件
+ * ChatMarkdown 使用 Shadow DOM，需要直接在 shadowRoot 上监听
+ */
+function bindCopyButtons() {
+  const tchat = contentRef.value?.querySelector('t-chat-md-content');
+  if (!tchat?.shadowRoot) return;
+
+  // 兼容 clipboard 不可用时的 textarea fallback
+  const copyText = (text) => {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.cssText = 'position:fixed;left:-9999px;';
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand('copy'); return true; }
+    catch (e) { return false; }
+    finally { document.body.removeChild(ta); }
+  };
+
+  const buttons = tchat.shadowRoot.querySelectorAll('.hljs-copy-btn');
+  buttons.forEach(btn => {
+    if (btn.dataset.bound) return;
+    btn.dataset.bound = '1';
+    btn.addEventListener('click', () => {
+      const wrapper = btn.closest('.hljs-code-block');
+      const codeEl = wrapper?.querySelector('code');
+      const codeText = codeEl?.textContent || '';
+
+      const showSuccess = () => {
+        btn.textContent = '已复制';
+        btn.style.color = '#2da44e';
+        setTimeout(() => {
+          btn.textContent = '复制';
+          btn.style.color = '#57606a';
+        }, 2000);
+      };
+
+      if (navigator.clipboard) {
+        navigator.clipboard.writeText(codeText).then(showSuccess).catch(() => {
+          copyText(codeText);
+          showSuccess();
+        });
+      } else {
+        copyText(codeText);
+        showSuccess();
+      }
+    });
+  });
+}
 const copied = ref(false);
+
+// cherry-markdown 配置
+const cherryOptions = computed(() => ({
+  engine: {
+    syntax: {
+      header: {
+        anchorStyle: 'none'
+      },
+      mathBlock: {
+        engine: 'katex'
+      },
+      inlineMath: {
+        engine: 'katex'
+      },
+      codeBlock: {
+        expandCode: false,        // 不折叠
+        copyCode: false,          // 使用自定义复制按钮
+        customRenderer: {
+          all: {
+            render: customCodeBlockRenderer
+          }
+        }
+      }
+    }
+  },
+  themeSettings: {
+    codeBlockTheme: 'one-light'
+  }
+}));
 
 // 思维导图视图
 const isMindmapView = ref(false);
@@ -188,7 +348,7 @@ function toggleMindmap() {
   }
 }
 
-// 在 DOM 中查找并渲染 mermaid 代码块
+// 在 DOM 中查找并渲染 mermaid 代码块（思维导图视图使用）
 let isRenderingMermaid = false;
 async function renderMermaidInDom() {
   if (!mindmapSvgRef.value || isRenderingMermaid) return;
@@ -204,7 +364,7 @@ async function renderMermaidInDom() {
     const id = `mm-mermaid-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
     try {
-      const { svg } = await mermaid.render(id, graphDefinition);
+      const { svg } = await window.mermaid.render(id, graphDefinition);
       const wrapper = document.createElement('div');
       wrapper.className = 'mermaid-diagram';
       wrapper.innerHTML = svg;
@@ -245,7 +405,6 @@ async function renderMindmap() {
     markmapInstance = Markmap.create(mindmapSvgRef.value, { autoFit: true }, root);
   }
 
-  // 渲染后处理 DOM 中的 mermaid 块
   await nextTick();
   setTimeout(() => {
     renderMermaidInDom();
@@ -253,7 +412,6 @@ async function renderMindmap() {
   }, 100);
 }
 
-// 当内容变化时更新思维导图
 watch(() => props.content, () => {
   if (isMindmapView.value && markmapInstance) {
     nextTick(() => {
@@ -273,27 +431,20 @@ onUnmounted(() => {
   }
 });
 
-// 处理锚点链接点击：复制链接 + 滚动
-function handleAnchorClick(e) {
-  const link = e.target.closest('.anchor-link');
-  if (!link) return;
-  e.preventDefault();
+// 获取 shadow DOM 中的 cherry-markdown 根元素
+function getCherryRoot() {
+  const tchat = contentRef.value?.querySelector('t-chat-md-content');
+  if (!tchat?.shadowRoot) return null;
+  return tchat.shadowRoot.querySelector('.cherry');
+}
 
-  const headingId = link.dataset.headingId;
-  if (!headingId) return;
-
-  // 更新 URL hash
-  history.replaceState(null, '', `#${headingId}`);
-
-  // 滚动到标题
-  scrollToHeading(headingId);
-
-  // 复制链接到剪贴板（保留 doc 参数，去掉 admin 参数）
+// 点击目录中 # 号，复制标题链接
+function copyHeadingLink(id) {
   const searchParams = new URLSearchParams(window.location.search);
   searchParams.delete('admin');
   searchParams.set('doc', String(props.modelValue));
   const search = searchParams.toString();
-  const url = window.location.origin + window.location.pathname + '?' + search + `#${headingId}`;
+  const url = window.location.origin + window.location.pathname + '?' + search + `#${id}`;
   if (navigator.clipboard) {
     navigator.clipboard.writeText(url).then(() => {
       MessagePlugin.success('链接已复制');
@@ -327,9 +478,10 @@ function handleHashScroll() {
   if (hash) {
     const id = hash.substring(1);
     nextTick(() => {
+      // 等待 web component 渲染完成
       setTimeout(() => {
         scrollToHeading(id);
-      }, 300);
+      }, 800);
     });
   }
 }
@@ -343,7 +495,6 @@ async function handleCopy() {
     if (navigator.clipboard) {
       await navigator.clipboard.writeText(text);
     } else {
-      // fallback for older browsers
       const textarea = document.createElement('textarea');
       textarea.value = text;
       textarea.style.position = 'fixed';
@@ -357,7 +508,6 @@ async function handleCopy() {
     copied.value = true;
     MessagePlugin.success('已复制到剪贴板');
 
-    // 1秒后恢复图标
     setTimeout(() => {
       copied.value = false;
     }, 1000);
@@ -379,7 +529,6 @@ async function handleCopyPath() {
     return;
   }
 
-  // 构建路径：requestId/docName
   const filePath = `${props.requestId}/${currentDoc.name}`;
 
   try {
@@ -401,14 +550,14 @@ async function handleCopyPath() {
     MessagePlugin.error('复制失败');
   }
 }
+
 const toc = ref([]);
 const isTocExpanded = ref(true);
 const STORAGE_KEY = 'markdown-viewer-toc-expanded';
 
-// 监听视图模式变化，在并排查看模式下自动收缩目录
 const isSplitMode = computed(() => props.viewMode === 'split');
 
-// 当 modelValue 变化时（如 URL 参数同步），自动根据文档名切换思维导图
+// 当 modelValue 变化时，自动根据文档名切换思维导图
 watch(() => props.modelValue, (newIndex) => {
   autoMindmapForDoc(newIndex);
 });
@@ -419,49 +568,43 @@ watch(() => props.viewMode, (newMode) => {
   }
 }, { immediate: true });
 
-// 本地文档索引
 const localDocIndex = computed({
   get: () => props.modelValue,
   set: (val) => emit('update:modelValue', val)
 });
 
-// 是否显示侧边栏（有目录或有多个文档）
 const showSidebar = computed(() => {
   return toc.value.length > 0 || props.docList.length > 1;
 });
 
-// 从 localStorage 读取用户偏好（仅在非并排模式下）
 onMounted(() => {
-  // 非并排模式下才读取 localStorage
   if (props.viewMode !== 'split') {
     const savedState = localStorage.getItem(STORAGE_KEY);
     if (savedState !== null) {
       isTocExpanded.value = savedState === 'true';
     }
   }
-  // 检测 URL hash 并滚动到对应标题
   handleHashScroll();
-  // 初始加载时根据文档名自动切换思维导图
   autoMindmapForDoc(props.modelValue);
+  // 延迟等待 web component 渲染完成
+  setTimeout(() => {
+    toc.value = extractTocFromDOM();
+    bindCopyButtons();
+  }, 600);
 });
 
-// 切换目录展开/收起状态
 function toggleToc() {
   isTocExpanded.value = !isTocExpanded.value;
-  // 仅在非并排模式下保存到 localStorage
   if (props.viewMode !== 'split') {
     localStorage.setItem(STORAGE_KEY, isTocExpanded.value.toString());
   }
 }
 
-// 文档切换事件
 function onDocChange(index) {
   emit('change', index);
-  // 自动根据文档名切换思维导图视图
   autoMindmapForDoc(index);
 }
 
-// 根据文档名自动切换思维导图视图
 function autoMindmapForDoc(index) {
   const doc = props.docList[index];
   if (doc?.name?.includes('思维导图')) {
@@ -476,65 +619,51 @@ function autoMindmapForDoc(index) {
   }
 }
 
-// 配置 marked
-marked.setOptions({
-  breaks: true,
-  gfm: true,
-  async: false
-});
+// 从 ChatMarkdown shadow DOM 中提取标题，生成目录
+function extractTocFromDOM() {
+  const cherryRoot = getCherryRoot();
+  if (!cherryRoot) return [];
 
-// 提取标题生成目录
-let headingIndex = 0;
-function extractToc(content) {
-  const headings = [];
-  const lines = content.split('\n');
-  let inCodeBlock = false;
-  headingIndex = 0;
+  const headings = cherryRoot.querySelectorAll('h1, h2, h3, h4');
+  const items = [];
 
-  for (const line of lines) {
-    // 跳过代码块内的内容
-    if (line.trim().startsWith('```')) {
-      inCodeBlock = !inCodeBlock;
-      continue;
+  headings.forEach((heading) => {
+    const level = parseInt(heading.tagName.charAt(1), 10);
+    const id = heading.id || '';
+    const text = heading.textContent.trim();
+
+    if (text && id) {
+      items.push({ level, text, id });
     }
-    if (inCodeBlock) continue;
-
-    // 匹配标题（支持 h1-h4）
-    const match = line.match(/^(#{1,4})\s+(.+)$/);
-    if (match) {
-      const level = match[1].length;
-      const text = match[2].trim();
-      const id = `heading-${headingIndex++}`;
-      headings.push({ level, text, id });
-    }
-  }
-
-  return headings;
-}
-
-// 为标题添加 id 和锚点链接（支持 h1-h4），并为表格添加滚动容器
-function addHeadingIds(html) {
-  let idx = 0;
-  let result = html.replace(/<h([1-4])>([^<]+)<\/h[1-4]>/g, (match, level, text) => {
-    const id = `heading-${idx++}`;
-    return `<h${level} id="${id}" class="heading-anchor">${text}<a class="anchor-link" href="#${id}" data-heading-id="${id}" title="复制链接">#</a></h${level}>`;
   });
-  // 为表格包裹滚动容器
-  result = result.replace(/<table>/g, '<div class="table-scroll"><table>');
-  result = result.replace(/<\/table>/g, '</table></div>');
-  return result;
+
+  return items;
 }
 
-const renderedContent = computed(() => {
-  const html = marked.parse(props.content || '');
-  return addHeadingIds(html);
-});
+// 监听 content 变化，从渲染后的 shadow DOM 提取目录
+let tocTimer = null;
+watch(() => props.content, () => {
+  nextTick(() => {
+    // ChatMarkdown 是 web component，需要等待其内部渲染完成
+    clearTimeout(tocTimer);
+    tocTimer = setTimeout(() => {
+      toc.value = extractTocFromDOM();
+      bindCopyButtons();
+    }, 300);
+  });
+}, { immediate: true });
 
 // 滚动到指定标题
 function scrollToHeading(id) {
-  const element = contentRef.value?.querySelector(`#${id}`) || document.getElementById(id);
+  const cherryRoot = getCherryRoot();
+  // 先在 shadow DOM 中查找
+  let element = cherryRoot?.querySelector(`#${CSS.escape(id)}`);
+  if (!element) {
+    // 回退：在 contentRef 内查找
+    element = contentRef.value?.querySelector(`#${CSS.escape(id)}`);
+  }
+
   if (element) {
-    // 滚动容器是 markdown-viewer 自身
     const scrollContainer = contentRef.value;
     if (scrollContainer) {
       const containerRect = scrollContainer.getBoundingClientRect();
@@ -544,44 +673,11 @@ function scrollToHeading(id) {
     } else {
       element.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
-    // 并排模式下点击目录项后自动关闭目录
     if (isSplitMode.value) {
       isTocExpanded.value = false;
     }
   }
 }
-
-// 渲染 mermaid 图表
-watch(() => props.content, async () => {
-  // 更新目录
-  toc.value = extractToc(props.content || '');
-
-  await nextTick();
-
-  mermaid.initialize({
-    startOnLoad: false,
-    theme: 'default',
-    securityLevel: 'loose'
-  });
-
-  // 查找所有 mermaid 代码块并渲染
-  const mermaidBlocks = contentRef.value?.querySelectorAll('pre code.language-mermaid');
-  if (mermaidBlocks) {
-    mermaidBlocks.forEach((block, index) => {
-      const graphDefinition = block.textContent;
-      const id = `mermaid-${Date.now()}-${index}`;
-
-      mermaid.render(id, graphDefinition).then(({ svg }) => {
-        const wrapper = document.createElement('div');
-        wrapper.className = 'mermaid-diagram';
-        wrapper.innerHTML = svg;
-        block.parentElement.replaceWith(wrapper);
-      }).catch(err => {
-        console.error('Mermaid 渲染失败:', err);
-      });
-    });
-  }
-}, { immediate: true });
 </script>
 
 <style scoped>
@@ -598,7 +694,6 @@ watch(() => props.content, async () => {
   overscroll-behavior-x: none;
 }
 
-/* 目录收起状态 */
 .markdown-container.toc-collapsed {
   gap: 0;
 }
@@ -614,7 +709,6 @@ watch(() => props.content, async () => {
   margin-right: 0;
 }
 
-/* 目录浮窗模式（并排查看时使用） */
 .toc-sidebar.floating {
   position: fixed;
   left: 20px;
@@ -629,14 +723,12 @@ watch(() => props.content, async () => {
   margin-right: 0;
 }
 
-/* 目录收起时的隐藏状态 */
 .toc-sidebar[v-show="false"] {
   opacity: 0;
   transform: translateX(-20px);
   pointer-events: none;
 }
 
-/* 文档切换器样式 */
 .doc-switcher {
   padding: 12px;
   border-bottom: 1px solid #e0e0e0;
@@ -698,17 +790,49 @@ watch(() => props.content, async () => {
   padding: 8px 12px;
   font-size: 13px;
   color: #666;
-  cursor: pointer;
   border-radius: 6px;
   transition: all 0.2s;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
 }
 
 .toc-item:hover {
   background: #f0f0f0;
+}
+
+.toc-item-text {
+  flex: 1;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.4;
+}
+
+.toc-item-text:hover {
   color: #4f46e5;
+}
+
+.toc-item-anchor {
+  flex-shrink: 0;
+  color: #4f46e5;
+  opacity: 0;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 600;
+  padding: 0 4px;
+  transition: opacity 0.2s;
+  line-height: 1.4;
+}
+
+.toc-item:hover .toc-item-anchor {
+  opacity: 0.6;
+}
+
+.toc-item-anchor:hover {
+  opacity: 1 !important;
 }
 
 .toc-level-1 {
@@ -731,7 +855,6 @@ watch(() => props.content, async () => {
   color: #888;
 }
 
-/* 浮动展开按钮 */
 .toc-floating-btn {
   position: fixed;
   left: 20px;
@@ -748,13 +871,6 @@ watch(() => props.content, async () => {
   z-index: 100;
   color: #666;
   transition: all 0.3s ease;
-  opacity: 0;
-  transform: translateX(-20px);
-  pointer-events: none;
-}
-
-/* 显示浮动按钮时的动画 */
-.toc-floating-btn {
   opacity: 1;
   transform: translateX(0);
   pointer-events: auto;
@@ -767,7 +883,6 @@ watch(() => props.content, async () => {
   transform: scale(1.05);
 }
 
-/* 遮罩层（浮窗模式下） */
 .toc-overlay {
   position: fixed;
   top: 0;
@@ -792,251 +907,147 @@ watch(() => props.content, async () => {
   touch-action: pan-y;
 }
 
-.markdown-viewer :deep(> *) {
-  max-width: 100%;
-  box-sizing: border-box;
-}
-
-/* 目录收起时内容区域扩展 */
 .markdown-container.toc-collapsed .markdown-viewer {
   max-width: 100%;
   margin-left: 0;
 }
 
-.markdown-viewer :deep(h1) {
+.empty-content {
+  text-align: center;
+  color: #999;
+  padding: 40px;
+  font-size: 14px;
+}
+
+/* ===================== ChatMarkdown 内容样式 ===================== */
+
+/* 代码块主题 */
+.chat-markdown-content :deep(pre) {
+  border-radius: 8px;
+  margin: 16px 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.chat-markdown-content :deep(code) {
+  font-family: 'Monaco', 'Consolas', 'Fira Code', monospace;
+  font-size: 14px;
+}
+
+/* 行内代码 */
+.chat-markdown-content :deep(p code),
+.chat-markdown-content :deep(li code) {
+  background: #f5f5f5;
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-size: 0.9em;
+}
+
+/* 表格 */
+.chat-markdown-content :deep(table) {
+  border-collapse: collapse;
+  margin: 16px 0;
+  width: 100%;
+  max-width: 100%;
+}
+
+.chat-markdown-content :deep(th),
+.chat-markdown-content :deep(td) {
+  border: 1px solid #e0e0e0;
+  padding: 12px;
+  text-align: left;
+  word-break: break-word;
+}
+
+.chat-markdown-content :deep(th) {
+  background: #f8f9fa;
+  font-weight: 600;
+}
+
+/* 标题样式 */
+.chat-markdown-content :deep(h1) {
   font-size: 28px;
   font-weight: 600;
   margin: 0 0 24px 0;
   padding-bottom: 16px;
   border-bottom: 1px solid #eee;
   scroll-margin-top: 20px;
-  position: relative;
 }
 
-.markdown-viewer :deep(h2) {
+.chat-markdown-content :deep(h2) {
   font-size: 22px;
   font-weight: 600;
   margin: 32px 0 16px 0;
   scroll-margin-top: 20px;
-  position: relative;
 }
 
-.markdown-viewer :deep(h3) {
+.chat-markdown-content :deep(h3) {
   font-size: 18px;
   font-weight: 600;
   margin: 24px 0 12px 0;
   scroll-margin-top: 20px;
-  position: relative;
 }
 
-.markdown-viewer :deep(h4) {
+.chat-markdown-content :deep(h4) {
   font-size: 16px;
   font-weight: 600;
   margin: 20px 0 10px 0;
   scroll-margin-top: 20px;
   color: #444;
-  position: relative;
 }
 
-/* 标题锚点链接样式 */
-.markdown-viewer :deep(.anchor-link) {
-  margin-left: 8px;
-  text-decoration: none;
-  color: #4f46e5;
-  opacity: 0.35;
-  transition: opacity 0.2s;
-  font-weight: 400;
-  font-size: 0.8em;
-  cursor: pointer;
-  vertical-align: baseline;
-}
-
-.markdown-viewer :deep(.heading-anchor:hover .anchor-link) {
-  opacity: 1;
-}
-
-.markdown-viewer :deep(.anchor-link:hover) {
-  text-decoration: none;
-  opacity: 1;
-}
-
-.markdown-viewer :deep(p) {
+/* 段落和列表 */
+.chat-markdown-content :deep(p) {
   margin: 12px 0;
   line-height: 1.8;
   color: #333;
 }
 
-.markdown-viewer :deep(ul),
-.markdown-viewer :deep(ol) {
+.chat-markdown-content :deep(ul),
+.chat-markdown-content :deep(ol) {
   margin: 12px 0;
   padding-left: 24px;
 }
 
-.markdown-viewer :deep(li) {
+.chat-markdown-content :deep(li) {
   margin: 8px 0;
   line-height: 1.6;
 }
 
-.markdown-viewer :deep(code) {
-  background: #f5f5f5;
-  padding: 2px 6px;
-  border-radius: 4px;
-  font-family: 'Monaco', 'Consolas', monospace;
-  font-size: 14px;
-}
-
-.markdown-viewer :deep(pre) {
-  background: #f8f9fa;
-  padding: 16px;
-  border-radius: 8px;
-  overflow-x: auto;
-  margin: 16px 0;
-  max-width: 100%;
-  box-sizing: border-box;
-}
-
-.markdown-viewer :deep(pre code) {
-  background: none;
-  padding: 0;
-  white-space: pre;
-  word-break: normal;
-  display: block;
-  min-width: max-content;
-}
-
-.markdown-viewer :deep(blockquote) {
+/* 引用 */
+.chat-markdown-content :deep(blockquote) {
   border-left: 4px solid #4f46e5;
   padding-left: 16px;
   margin: 16px 0;
   color: #666;
 }
 
-.markdown-viewer :deep(th),
-.markdown-viewer :deep(td) {
-  border: 1px solid #e0e0e0;
-  padding: 12px;
-  text-align: left;
-  word-break: break-word;
-  overflow-wrap: break-word;
-}
-
-.markdown-viewer :deep(th) {
-  background: #f8f9fa;
-  font-weight: 600;
-}
-
-.markdown-viewer :deep(.mermaid-diagram) {
+/* mermaid 图表 */
+.chat-markdown-content :deep(.mermaid-diagram) {
   text-align: center;
   margin: 24px 0;
 }
 
-.markdown-viewer :deep(.mermaid-diagram svg) {
+.chat-markdown-content :deep(.mermaid-diagram svg) {
   max-width: 100%;
 }
 
-.markdown-viewer :deep(a) {
+/* 链接 */
+.chat-markdown-content :deep(a:not(.anchor)) {
   color: #4f46e5;
   text-decoration: none;
 }
 
-.markdown-viewer :deep(a:hover) {
+.chat-markdown-content :deep(a:not(.anchor):hover) {
   text-decoration: underline;
 }
 
 /* 图片自适应 */
-.markdown-viewer :deep(img) {
+.chat-markdown-content :deep(img) {
   max-width: 100% !important;
   height: auto !important;
   display: block;
   margin: 16px 0;
-}
-
-/* 表格容器 */
-.table-scroll {
-  overflow-x: auto;
-  margin: 16px 0;
-  max-width: 100%;
-  -webkit-overflow-scrolling: touch;
-}
-
-.markdown-viewer :deep(.table-scroll table) {
-  width: 100%;
-  border-collapse: collapse;
-  table-layout: auto;
-}
-
-/* 移动端文档切换器（桌面端隐藏） */
-.mobile-doc-switcher {
-  display: none;
-  padding: 12px;
-  background: white;
-  border-bottom: 1px solid #e8e8e8;
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
-}
-
-.mobile-doc-switcher :deep(.t-radio-group) {
-  flex-wrap: nowrap;
-  width: max-content;
-}
-
-/* 响应式 */
-@media (max-width: 1024px) {
-  .toc-sidebar {
-    display: none;
-  }
-
-  .toc-floating-btn {
-    display: none;
-  }
-
-  .mobile-doc-switcher {
-    display: block;
-  }
-}
-
-@media (max-width: 768px) {
-  .markdown-container {
-    gap: 0;
-    max-width: 100%;
-  }
-
-  .markdown-viewer {
-    padding: 16px 12px;
-    border-radius: 0;
-  }
-
-  .markdown-viewer :deep(h1) {
-    font-size: 22px;
-    margin: 0 0 16px 0;
-    padding-bottom: 12px;
-  }
-
-  .markdown-viewer :deep(h2) {
-    font-size: 18px;
-    margin: 24px 0 12px 0;
-  }
-
-  .markdown-viewer :deep(h3) {
-    font-size: 16px;
-    margin: 20px 0 10px 0;
-  }
-
-  .markdown-viewer :deep(p) {
-    margin: 10px 0;
-    line-height: 1.7;
-  }
-
-  .markdown-viewer :deep(pre) {
-    padding: 12px;
-    font-size: 13px;
-  }
-
-  .markdown-viewer :deep(th),
-  .markdown-viewer :deep(td) {
-    padding: 8px;
-    font-size: 13px;
-  }
 }
 
 /* 内容容器 */
@@ -1070,7 +1081,6 @@ watch(() => props.content, async () => {
   color: #4f46e5;
 }
 
-/* 思维导图激活状态 */
 .copy-btn.mindmap-active {
   background: rgba(79, 70, 229, 0.1);
   color: #4f46e5;
@@ -1100,5 +1110,60 @@ watch(() => props.content, async () => {
 .mindmap-container :deep(.mermaid-diagram svg) {
   max-width: 100%;
   height: auto;
+}
+
+/* 响应式 */
+@media (max-width: 1024px) {
+  .toc-sidebar {
+    display: none;
+  }
+
+  .toc-floating-btn {
+    display: none;
+  }
+}
+
+@media (max-width: 768px) {
+  .markdown-container {
+    gap: 0;
+    max-width: 100%;
+  }
+
+  .markdown-viewer {
+    padding: 16px 12px;
+    border-radius: 0;
+  }
+
+  .chat-markdown-content :deep(h1) {
+    font-size: 22px;
+    margin: 0 0 16px 0;
+    padding-bottom: 12px;
+  }
+
+  .chat-markdown-content :deep(h2) {
+    font-size: 18px;
+    margin: 24px 0 12px 0;
+  }
+
+  .chat-markdown-content :deep(h3) {
+    font-size: 16px;
+    margin: 20px 0 10px 0;
+  }
+
+  .chat-markdown-content :deep(p) {
+    margin: 10px 0;
+    line-height: 1.7;
+  }
+
+  .chat-markdown-content :deep(pre) {
+    padding: 12px;
+    font-size: 13px;
+  }
+
+  .chat-markdown-content :deep(th),
+  .chat-markdown-content :deep(td) {
+    padding: 8px;
+    font-size: 13px;
+  }
 }
 </style>
