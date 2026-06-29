@@ -517,7 +517,7 @@ function addHeadingIds(html) {
   let idx = 0;
   let result = html.replace(/<h([1-4])>([^<]+)<\/h[1-4]>/g, (match, level, text) => {
     const id = `heading-${idx++}`;
-    return `<h${level} id="${id}" class="heading-anchor"><a class="anchor-link" href="#${id}" data-heading-id="${id}" title="复制链接">#</a>${text}</h${level}>`;
+    return `<h${level} id="${id}" class="heading-anchor">${text}<a class="anchor-link" href="#${id}" data-heading-id="${id}" title="复制链接">#</a></h${level}>`;
   });
   // 为表格包裹滚动容器
   result = result.replace(/<table>/g, '<div class="table-scroll"><table>');
@@ -840,15 +840,15 @@ watch(() => props.content, async () => {
 
 /* 标题锚点链接样式 */
 .markdown-viewer :deep(.anchor-link) {
-  position: absolute;
-  left: -1.2em;
-  width: 1.2em;
+  margin-left: 8px;
   text-decoration: none;
   color: #4f46e5;
-  opacity: 0.5;
+  opacity: 0;
   transition: opacity 0.2s;
   font-weight: 400;
+  font-size: 0.8em;
   cursor: pointer;
+  vertical-align: baseline;
 }
 
 .markdown-viewer :deep(.heading-anchor:hover .anchor-link) {
