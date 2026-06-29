@@ -843,7 +843,7 @@ watch(() => props.content, async () => {
   margin-left: 8px;
   text-decoration: none;
   color: #4f46e5;
-  opacity: 0;
+  opacity: 0.35;
   transition: opacity 0.2s;
   font-weight: 400;
   font-size: 0.8em;
