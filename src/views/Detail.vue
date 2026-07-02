@@ -51,6 +51,7 @@
     <main class="content" :class="{ 'split-mode': viewMode === 'split', 'resizing': isResizing }" ref="contentRef">
       <!-- 文档区域 -->
       <div
+        ref="docPanelRef"
         class="doc-panel"
         :class="{ 'hidden': viewMode === 'prototype' }"
         :style="{ width: viewMode === 'split' ? leftPanelWidth + '%' : '100%' }"
@@ -81,6 +82,7 @@
 
       <!-- 原型区域 -->
       <div
+        ref="prototypePanelRef"
         class="prototype-panel"
         :class="{ 'hidden': viewMode === 'doc', 'fullscreen': isFullscreen }"
         :style="{ width: viewMode === 'split' ? (100 - leftPanelWidth) + '%' : '100%' }"
@@ -160,6 +162,9 @@ const isAdmin = computed(() => {
 
 // 拖动调整宽度相关
 const contentRef = ref(null);
+const docPanelRef = ref(null);
+const prototypePanelRef = ref(null);
+let scrollTimer = null;
 const leftPanelWidth = ref(Number(localStorage.getItem('splitPanelWidth')) || 50); // 从浏览器存储恢复，默认左侧占 50%
 const isResizing = ref(false);
 
@@ -319,12 +324,38 @@ onMounted(async () => {
   } finally {
     loading.value = false;
   }
+  // 滚动条显示/隐藏
+  addScrollListeners();
 });
 
 onUnmounted(() => {
   // 移除键盘事件监听
   document.removeEventListener('keydown', handleKeydown);
+  removeScrollListeners();
 });
+
+const SCROLL_CLASS = 'is-scrolling';
+const SCROLL_TIMEOUT = 1000;
+
+function onScroll(el) {
+  if (!el) return;
+  el.classList.add(SCROLL_CLASS);
+  clearTimeout(scrollTimer);
+  scrollTimer = setTimeout(() => {
+    el.classList.remove(SCROLL_CLASS);
+  }, SCROLL_TIMEOUT);
+}
+
+function addScrollListeners() {
+  const elements = [prototypePanelRef.value].filter(Boolean);
+  elements.forEach(el => {
+    el.addEventListener('scroll', () => onScroll(el), { passive: true });
+  });
+}
+
+function removeScrollListeners() {
+  clearTimeout(scrollTimer);
+}
 
 function goBack() {
   // 返回首页时退出全屏
@@ -493,6 +524,45 @@ async function handleDownload() {
   overflow-y: auto;
   overflow-x: hidden;
   transition: width 0.3s ease;
+  scrollbar-width: none;
+}
+
+.doc-panel:hover,
+.prototype-panel:hover,
+.doc-panel.is-scrolling,
+.prototype-panel.is-scrolling {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(0, 0, 0, 0.15) transparent;
+}
+
+.doc-panel::-webkit-scrollbar,
+.prototype-panel::-webkit-scrollbar {
+  width: 6px;
+}
+
+.doc-panel::-webkit-scrollbar-track,
+.prototype-panel::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.doc-panel::-webkit-scrollbar-thumb,
+.prototype-panel::-webkit-scrollbar-thumb {
+  background: transparent;
+  border-radius: 3px;
+}
+
+.doc-panel:hover::-webkit-scrollbar-thumb,
+.prototype-panel:hover::-webkit-scrollbar-thumb,
+.doc-panel.is-scrolling::-webkit-scrollbar-thumb,
+.prototype-panel.is-scrolling::-webkit-scrollbar-thumb {
+  background: rgba(0, 0, 0, 0.15);
+}
+
+.doc-panel:hover::-webkit-scrollbar-thumb:hover,
+.prototype-panel:hover::-webkit-scrollbar-thumb:hover,
+.doc-panel.is-scrolling::-webkit-scrollbar-thumb:hover,
+.prototype-panel.is-scrolling::-webkit-scrollbar-thumb:hover {
+  background: rgba(0, 0, 0, 0.3);
 }
 
 /* 拖拽时禁用过渡动画 */
