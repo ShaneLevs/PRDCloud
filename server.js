@@ -8,6 +8,7 @@ import { scanWorkspaces } from './services/fileScanner.js';
 import requestRoutes from './routes/requests.js';
 import starRoutes from './routes/stars.js';
 import mcpRoutes from './routes/mcp.js';
+import { getWorkspaceInitials } from './services/mcpTools.js';
 import adminRoutes from './routes/admin.js';
 import groupRoutes from './routes/groups.js';
 import multer from 'multer';
@@ -23,7 +24,11 @@ app.use(express.json());
 // 工作区列表 API
 app.get('/api/workspaces', async (req, res) => {
   try {
-    const workspaces = await scanWorkspaces();
+    const names = await scanWorkspaces();
+    const workspaces = names.map(name => ({
+      name,
+      initials: getWorkspaceInitials(name)
+    }));
     res.json(workspaces);
   } catch (error) {
     res.status(500).json({ error: error.message });
@@ -46,7 +51,11 @@ app.use('/api/:workspace/groups', (req, res, next) => {
   next();
 }, groupRoutes);
 
-// MCP 路由：注入 workspace 参数
+// MCP 全局路由（支持所有工作空间，URL 不带工作空间名）
+// 必须在 /mcp/:workspace 之前注册，否则 /mcp 会被 :workspace 捕获
+app.use('/mcp/', mcpRoutes);
+
+// MCP 路由：注入 workspace 参数（单工作空间模式）
 app.use('/mcp/:workspace', (req, res, next) => {
   req.workspace = req.params.workspace;
   next();

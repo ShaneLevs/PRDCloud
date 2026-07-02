@@ -1,7 +1,19 @@
 <template>
   <div class="markdown-container" :class="{ 'toc-collapsed': !isTocExpanded }">
     <!-- 目录侧边栏 -->
-    <aside class="toc-sidebar" v-if="showSidebar" v-show="isTocExpanded" :class="{ 'floating': isSplitMode }">
+    <aside ref="tocSidebarRef" class="toc-sidebar" v-if="showSidebar" v-show="isTocExpanded" :class="{ 'floating': isSplitMode }">
+      <!-- 目录标题（带收起按钮） -->
+      <div class="toc-header">
+        <span class="toc-title">目录</span>
+        <t-button
+          class="toc-collapse-btn"
+          variant="text"
+          size="small"
+          @click="toggleToc"
+        >
+          收起
+        </t-button>
+      </div>
       <!-- 文档切换器 -->
       <div v-if="docList.length > 1" class="doc-switcher">
         <div class="doc-switcher-title">文档选择</div>
@@ -17,20 +29,8 @@
           </t-radio-button>
         </t-radio-group>
       </div>
-      <!-- 目录 -->
+      <!-- 目录导航 -->
       <template v-if="toc.length > 0">
-        <div class="toc-header">
-          <span class="toc-title">目录</span>
-          <t-button
-            class="toc-toggle-btn"
-            variant="text"
-            size="small"
-            @click="toggleToc"
-            title="收起目录"
-          >
-            <template #icon><ChevronUpIcon /></template>
-          </t-button>
-        </div>
         <nav class="toc-nav">
           <div
             v-for="item in toc"
@@ -129,7 +129,7 @@
 <script setup>
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue';
 import { ChatMarkdown } from '@tdesign-vue-next/chat';
-import { ChevronUpIcon, ChevronDownIcon, FileCopyIcon, CheckCircleIcon, LinkIcon } from 'tdesign-icons-vue-next';
+import { ChevronDownIcon, FileCopyIcon, CheckCircleIcon, LinkIcon } from 'tdesign-icons-vue-next';
 import { MessagePlugin } from 'tdesign-vue-next';
 import { Transformer } from 'markmap-lib';
 import { Markmap } from 'markmap-view';
@@ -202,6 +202,8 @@ const props = defineProps({
 const emit = defineEmits(['update:modelValue', 'change']);
 
 const contentRef = ref(null);
+const tocSidebarRef = ref(null);
+let scrollTimer = null;
 
 /**
  * 自定义代码块渲染器
@@ -301,6 +303,92 @@ function bindCopyButtons() {
     });
   });
 }
+
+/**
+ * 为 Mermaid 图表添加缩放控件和边框样式（参考代码块样式）
+ */
+function wrapMermaidDiagrams() {
+  const tchat = contentRef.value?.querySelector('t-chat-md-content');
+  if (!tchat?.shadowRoot) return;
+
+  const cherryRoot = tchat.shadowRoot.querySelector('.cherry');
+  if (!cherryRoot) return;
+
+  // Mermaid 渲染后的 SVG 带有 aria-roledescription 属性
+  const svgs = cherryRoot.querySelectorAll('svg[aria-roledescription]');
+
+  svgs.forEach(svg => {
+    // 跳过已处理的
+    if (svg.closest('.mermaid-block')) return;
+
+    // 找到包含此 SVG 的最外层容器（通常是 pre 元素）
+    let container = svg.parentElement;
+    while (container && container !== cherryRoot) {
+      if (container.tagName === 'PRE' || container.classList.contains('hljs-code-block')) break;
+      container = container.parentElement;
+    }
+    if (!container || container === cherryRoot) return;
+
+    const originalParent = container.parentElement;
+    if (!originalParent) return;
+
+    // 创建 mermaid-block 包装器
+    const wrapper = document.createElement('div');
+    wrapper.className = 'mermaid-block';
+
+    // 头部：语言标签 + 缩放按钮
+    const header = document.createElement('div');
+    header.className = 'mermaid-block-header';
+    header.innerHTML = `
+      <span class="mermaid-block-lang">Mermaid</span>
+      <div class="mermaid-zoom-controls">
+        <button class="mermaid-zoom-btn" data-action="zoom-out" title="缩小">−</button>
+        <button class="mermaid-zoom-btn" data-action="zoom-reset" title="复原">↺</button>
+        <button class="mermaid-zoom-btn" data-action="zoom-in" title="放大">+</button>
+      </div>
+    `;
+
+    // 内容主体
+    const body = document.createElement('div');
+    body.className = 'mermaid-block-body';
+    body.dataset.zoomLevel = '1';
+
+    wrapper.appendChild(header);
+    wrapper.appendChild(body);
+    body.appendChild(container);
+    originalParent.replaceChild(wrapper, container);
+
+    // 绑定缩放事件
+    header.querySelectorAll('.mermaid-zoom-btn').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const action = btn.dataset.action;
+        const zoomBody = btn.closest('.mermaid-block')?.querySelector('.mermaid-block-body');
+        if (!zoomBody) return;
+
+        const currentZoom = parseFloat(zoomBody.dataset.zoomLevel) || 1;
+        let newZoom = currentZoom;
+
+        if (action === 'zoom-in') newZoom = Math.min(currentZoom + 0.2, 5);
+        else if (action === 'zoom-out') newZoom = Math.max(currentZoom - 0.2, 0.2);
+        else if (action === 'zoom-reset') newZoom = 1;
+
+        zoomBody.dataset.zoomLevel = newZoom;
+        const svgEl = zoomBody.querySelector('svg');
+        if (svgEl) {
+          if (newZoom === 1) {
+            svgEl.style.transform = '';
+            svgEl.style.transformOrigin = '';
+          } else {
+            svgEl.style.transform = `scale(${newZoom})`;
+            svgEl.style.transformOrigin = 'top left';
+          }
+        }
+      });
+    });
+  });
+}
+
 const copied = ref(false);
 
 // cherry-markdown 配置
@@ -429,6 +517,7 @@ onUnmounted(() => {
     markmapInstance.destroy();
     markmapInstance = null;
   }
+  removeScrollListeners();
 });
 
 // 获取 shadow DOM 中的 cherry-markdown 根元素
@@ -529,7 +618,7 @@ async function handleCopyPath() {
     return;
   }
 
-  const filePath = `${props.requestId}/${currentDoc.name}`;
+  const filePath = `${props.workspace}/${props.requestId}/${currentDoc.name}`;
 
   try {
     if (navigator.clipboard) {
@@ -590,7 +679,10 @@ onMounted(() => {
   setTimeout(() => {
     toc.value = extractTocFromDOM();
     bindCopyButtons();
+    wrapMermaidDiagrams();
   }, 600);
+  // 滚动条显示/隐藏
+  addScrollListeners();
 });
 
 function toggleToc() {
@@ -598,6 +690,29 @@ function toggleToc() {
   if (props.viewMode !== 'split') {
     localStorage.setItem(STORAGE_KEY, isTocExpanded.value.toString());
   }
+}
+
+const SCROLL_CLASS = 'is-scrolling';
+const SCROLL_TIMEOUT = 1000;
+
+function onScroll(el) {
+  if (!el) return;
+  el.classList.add(SCROLL_CLASS);
+  clearTimeout(scrollTimer);
+  scrollTimer = setTimeout(() => {
+    el.classList.remove(SCROLL_CLASS);
+  }, SCROLL_TIMEOUT);
+}
+
+function addScrollListeners() {
+  const elements = [contentRef.value, tocSidebarRef.value].filter(Boolean);
+  elements.forEach(el => {
+    el.addEventListener('scroll', () => onScroll(el), { passive: true });
+  });
+}
+
+function removeScrollListeners() {
+  clearTimeout(scrollTimer);
 }
 
 function onDocChange(index) {
@@ -649,6 +764,7 @@ watch(() => props.content, () => {
     tocTimer = setTimeout(() => {
       toc.value = extractTocFromDOM();
       bindCopyButtons();
+      wrapMermaidDiagrams();
     }, 300);
   });
 }, { immediate: true });
@@ -707,6 +823,36 @@ function scrollToHeading(id) {
   opacity: 1;
   transform: translateX(0);
   margin-right: 0;
+  scrollbar-width: none;
+}
+
+.toc-sidebar:hover,
+.toc-sidebar.is-scrolling {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(0, 0, 0, 0.15) transparent;
+}
+
+.toc-sidebar::-webkit-scrollbar {
+  width: 6px;
+}
+
+.toc-sidebar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.toc-sidebar::-webkit-scrollbar-thumb {
+  background: transparent;
+  border-radius: 3px;
+}
+
+.toc-sidebar:hover::-webkit-scrollbar-thumb,
+.toc-sidebar.is-scrolling::-webkit-scrollbar-thumb {
+  background: rgba(0, 0, 0, 0.15);
+}
+
+.toc-sidebar:hover::-webkit-scrollbar-thumb:hover,
+.toc-sidebar.is-scrolling::-webkit-scrollbar-thumb:hover {
+  background: rgba(0, 0, 0, 0.3);
 }
 
 .toc-sidebar.floating {
@@ -773,13 +919,16 @@ function scrollToHeading(id) {
   color: #666;
 }
 
-.toc-toggle-btn {
-  padding: 4px;
+.toc-toggle-btn,
+.toc-collapse-btn {
   color: #999;
+  font-size: 13px;
+  padding: 2px 8px;
 }
 
-.toc-toggle-btn:hover {
-  color: #666;
+.toc-toggle-btn:hover,
+.toc-collapse-btn:hover {
+  color: #4f46e5;
 }
 
 .toc-nav {
@@ -905,6 +1054,36 @@ function scrollToHeading(id) {
   word-break: break-word;
   overscroll-behavior-x: none;
   touch-action: pan-y;
+  scrollbar-width: none;
+}
+
+.markdown-viewer:hover,
+.markdown-viewer.is-scrolling {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(0, 0, 0, 0.15) transparent;
+}
+
+.markdown-viewer::-webkit-scrollbar {
+  width: 6px;
+}
+
+.markdown-viewer::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.markdown-viewer::-webkit-scrollbar-thumb {
+  background: transparent;
+  border-radius: 3px;
+}
+
+.markdown-viewer:hover::-webkit-scrollbar-thumb,
+.markdown-viewer.is-scrolling::-webkit-scrollbar-thumb {
+  background: rgba(0, 0, 0, 0.15);
+}
+
+.markdown-viewer:hover::-webkit-scrollbar-thumb:hover,
+.markdown-viewer.is-scrolling::-webkit-scrollbar-thumb:hover {
+  background: rgba(0, 0, 0, 0.3);
 }
 
 .markdown-container.toc-collapsed .markdown-viewer {
@@ -1030,6 +1209,74 @@ function scrollToHeading(id) {
 
 .chat-markdown-content :deep(.mermaid-diagram svg) {
   max-width: 100%;
+}
+
+/* Mermaid 图表缩放包装器（参考代码块样式） */
+.chat-markdown-content :deep(.mermaid-block) {
+  margin: 16px 0;
+  border: 1px solid #e1e4e8;
+  border-radius: 8px;
+  font-family: 'SF Mono', Monaco, 'Cascadia Code', Consolas, 'Courier New', monospace;
+  font-size: 13px;
+}
+
+.chat-markdown-content :deep(.mermaid-block-header) {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 16px;
+  background: #f6f8fa;
+  border-bottom: 1px solid #e1e4e8;
+  border-radius: 7px 7px 0 0;
+}
+
+.chat-markdown-content :deep(.mermaid-block-lang) {
+  font-weight: 600;
+  font-size: 12px;
+  color: #57606a;
+  letter-spacing: 0.5px;
+}
+
+.chat-markdown-content :deep(.mermaid-zoom-controls) {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.chat-markdown-content :deep(.mermaid-zoom-btn) {
+  background: none;
+  border: 1px solid #d0d7de;
+  border-radius: 6px;
+  padding: 2px 10px;
+  font-size: 12px;
+  color: #57606a;
+  cursor: pointer;
+  font-family: inherit;
+  line-height: 1.6;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+}
+
+.chat-markdown-content :deep(.mermaid-zoom-btn:hover) {
+  color: #4f46e5;
+  border-color: #4f46e5;
+  background: #f0edff;
+}
+
+.chat-markdown-content :deep(.mermaid-zoom-btn:active) {
+  transform: scale(0.95);
+}
+
+.chat-markdown-content :deep(.mermaid-block-body) {
+  background: #fff;
+  overflow: auto;
+  padding: 16px;
+  text-align: center;
+  border-radius: 0 0 7px 7px;
+}
+
+.chat-markdown-content :deep(.mermaid-block-body svg) {
+  transition: transform 0.2s ease;
 }
 
 /* 链接 */

@@ -3,7 +3,7 @@ import fs from 'fs/promises';
 import fsStat from 'fs';  // 用于 statSync
 import path from 'path';
 import archiver from 'archiver';
-import { scanRequests, getRequestDetail, getPrototypeFilePath } from '../services/fileScanner.js';
+import { scanRequests, getRequestDetail, getPrototypeFilePath, resolveRequestPath, getAssetFilePath } from '../services/fileScanner.js';
 
 // 去除 P- 和 S- 前缀
 function stripPrefix(name) {
@@ -42,15 +42,13 @@ router.get('/prototype/*', async (req, res) => {
     const requestId = fullPath.substring(0, prototypeIndex);
     const filePath = fullPath.substring(prototypeIndex);
 
-    const resolvedFullPath = getPrototypeFilePath(workspace, requestId, filePath);
+    const resolvedFullPath = await getPrototypeFilePath(workspace, requestId, filePath);
+    const reqFolderPath = await resolveRequestPath(workspace, requestId);
+    const prototypeBase = path.join(reqFolderPath, '原型');
+    const resolvedPath = path.resolve(resolvedFullPath);
 
     // 安全检查：确保路径在原型文件夹内
-    const resolvedPath = path.resolve(resolvedFullPath);
-    const parts = requestId.split('/');
-    const dataDir = path.resolve(process.cwd(), 'data', workspace);
-    const prototypeBase = path.resolve(dataDir, ...parts, '原型');
-
-    if (!resolvedPath.startsWith(prototypeBase)) {
+    if (!resolvedPath.startsWith(path.resolve(prototypeBase) + path.sep) && resolvedPath !== path.resolve(prototypeBase)) {
       return res.status(403).json({ error: '禁止访问' });
     }
 
@@ -64,7 +62,7 @@ router.get('/prototype/*', async (req, res) => {
 
     await servePrototypeFile(res, resolvedFullPath, workspace, requestId, filePath);
   } catch (error) {
-    res.status(404).json({ error: '文件不存在' });
+    res.status(404).json({ error: error.message || '文件不存在' });
   }
 });
 
@@ -124,11 +122,33 @@ router.get('/assets/*', async (req, res) => {
       return res.status(400).json({ error: '无效的资源路径' });
     }
 
-    const filePath = path.resolve(process.cwd(), 'data', workspace, ...parts);
+    // 分离 requestId 和资源文件名
+    // 对于 "S-xxx/file.png"，requestId = "S-xxx", asset = "file.png"
+    // 对于 "P-xxx/S-xxx/file.png"，requestId = "P-xxx/S-xxx", asset = "file.png"
+    // 对于嵌套子目录 "子目录/P-xxx/S-xxx/file.png"，需要找到 S-xxx 的位置
+    let requestId, assetPath;
+
+    // 从后往前找 S- 或 P- 开头的位置来确定 requestId 的分界
+    // 一般规则：最后一个 S-xxx 前面的部分 + 最后一个 S-xxx = requestId
+    let lastSIdx = -1;
+    for (let i = parts.length - 2; i >= 0; i--) {
+      if (parts[i].startsWith('S-')) {
+        lastSIdx = i;
+        break;
+      }
+    }
+    if (lastSIdx === -1) {
+      return res.status(400).json({ error: '无法解析资源路径中的需求ID' });
+    }
+
+    requestId = parts.slice(0, lastSIdx + 1).join('/');
+    assetPath = parts.slice(lastSIdx + 1).join('/');
+
+    const filePath = await getAssetFilePath(workspace, requestId, assetPath);
 
     // 安全检查：确保路径在 data 目录内
     const dataDir = path.resolve(process.cwd(), 'data', workspace);
-    if (!filePath.startsWith(dataDir + path.sep)) {
+    if (!path.resolve(filePath).startsWith(dataDir + path.sep)) {
       return res.status(403).json({ error: '禁止访问' });
     }
 
@@ -153,7 +173,7 @@ router.get('/assets/*', async (req, res) => {
     res.set('Content-Type', mimeTypes[ext] || 'application/octet-stream');
     res.sendFile(filePath);
   } catch (error) {
-    res.status(404).json({ error: '文件不存在' });
+    res.status(404).json({ error: error.message || '文件不存在' });
   }
 });
 
@@ -162,16 +182,9 @@ router.get('/download/*', async (req, res) => {
   try {
     const workspace = req.workspace;
     const id = decodeURIComponent(req.params[0]);
-    const parts = id.split('/');
-    let folderPath;
 
-    if (parts.length === 1) {
-      // 独立需求
-      folderPath = path.join(process.cwd(), 'data', workspace, parts[0]);
-    } else {
-      // 项目内的需求
-      folderPath = path.join(process.cwd(), 'data', workspace, ...parts);
-    }
+    // 使用 resolveRequestPath 递归查找需求文件夹
+    const folderPath = await resolveRequestPath(workspace, id);
 
     // 检查文件夹是否存在
     const stat = await fs.stat(folderPath);
@@ -180,7 +193,7 @@ router.get('/download/*', async (req, res) => {
     }
 
     // 设置响应头
-    const displayName = stripPrefix(parts[parts.length - 1]);
+    const displayName = stripPrefix(id.split('/').pop());
     res.setHeader('Content-Type', 'application/zip');
     res.setHeader('Content-Disposition', `attachment; filename="${encodeURIComponent(displayName)}.zip"`);
 

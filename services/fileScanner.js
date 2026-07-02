@@ -39,6 +39,45 @@ function isRequirementFolder(name) {
 }
 
 /**
+ * 递归查找指定名称的文件夹（P-xxx 或 S-xxx）
+ * 遍历所有子目录，返回第一个匹配项的绝对路径
+ * @param {string} rootDir - 搜索根目录
+ * @param {string} folderName - 要查找的文件夹名称（精确匹配）
+ * @returns {Promise<string|null>}
+ */
+async function findFolderByName(rootDir, folderName) {
+  async function search(dirPath) {
+    let entries;
+    try {
+      entries = await fs.readdir(dirPath, { withFileTypes: true });
+    } catch {
+      return null;
+    }
+
+    // 先检查当前层是否有匹配的目录名
+    for (const entry of entries) {
+      if (!entry.isDirectory() || entry.name.startsWith('.')) continue;
+      if (entry.name === folderName) {
+        return path.join(dirPath, entry.name);
+      }
+    }
+
+    // 再递归进入非 P-/S- 的子目录继续查找
+    // （不进入 P-/S- 目录，因为它们已是独立实体）
+    for (const entry of entries) {
+      if (!entry.isDirectory() || entry.name.startsWith('.')) continue;
+      if (isProjectFolder(entry.name) || isRequirementFolder(entry.name)) continue;
+      const found = await search(path.join(dirPath, entry.name));
+      if (found) return found;
+    }
+
+    return null;
+  }
+
+  return search(rootDir);
+}
+
+/**
  * 获取单个需求的元数据
  */
 async function getRequirementMeta(folderPath, folderName, parentPath = '') {
@@ -88,37 +127,82 @@ async function getRequirementMeta(folderPath, folderName, parentPath = '') {
 }
 
 /**
+ * 递归扫描目录，收集所有 P- 项目和 S- 需求
+ * @param {string} dirPath - 当前扫描的目录
+ * @param {string|null} parentProjectName - 如果当前在某个 P- 项目内，则为项目名
+ * @returns {Promise<{ projects: Array, standaloneReqs: Array }>}
+ */
+async function scanDirRecursive(dirPath, parentProjectName = null) {
+  const projects = [];
+  const standaloneReqs = [];
+  const seenNames = new Set(); // 防止重复名称
+
+  let entries;
+  try {
+    entries = await fs.readdir(dirPath, { withFileTypes: true });
+  } catch {
+    return { projects, standaloneReqs };
+  }
+
+  for (const entry of entries) {
+    if (!entry.isDirectory() || entry.name.startsWith('.')) continue;
+
+    const fullPath = path.join(dirPath, entry.name);
+
+    if (isProjectFolder(entry.name)) {
+      // P- 项目：递归扫描其内部查找 S- 需求
+      if (seenNames.has(entry.name)) continue;
+      seenNames.add(entry.name);
+
+      const projectResult = await scanProject(entry.name, fullPath);
+      if (projectResult.requirements.length > 0) {
+        projects.push(projectResult);
+      }
+    } else if (isRequirementFolder(entry.name)) {
+      // S- 需求
+      if (seenNames.has(entry.name)) continue;
+      seenNames.add(entry.name);
+
+      try {
+        const reqMeta = await getRequirementMeta(fullPath, entry.name, parentProjectName);
+        if (parentProjectName) {
+          // 在项目内部的 S- 需求将通过 scanProject 收集，这里仅处理独立需求
+          // 但为了完整性也收集（不会重复，因为项目内部的由 scanProject 处理）
+        } else {
+          standaloneReqs.push(reqMeta);
+        }
+      } catch (err) {
+        console.error(`扫描需求 ${entry.name} 失败:`, err);
+      }
+    } else {
+      // 普通目录：递归扫描其内部
+      const nested = await scanDirRecursive(fullPath, parentProjectName);
+
+      // 普通目录内的 P- 项目
+      projects.push(...nested.projects);
+
+      // 普通目录内的独立 S- 需求
+      standaloneReqs.push(...nested.standaloneReqs);
+    }
+  }
+
+  return { projects, standaloneReqs };
+}
+
+/**
  * 扫描所有项目和需求
  */
 export async function scanRequests(workspace) {
   try {
     const workspaceDir = getWorkspaceDir(workspace);
-    const entries = await fs.readdir(workspaceDir, { withFileTypes: true });
-    const folders = entries.filter(e => e.isDirectory() && !e.name.startsWith('.'));
+    const { projects, standaloneReqs } = await scanDirRecursive(workspaceDir, null);
 
-    const items = [];
-    let totalRequirements = 0;
-
-    for (const folder of folders) {
-      const folderPath = path.join(workspaceDir, folder.name);
-
-      if (isProjectFolder(folder.name)) {
-        const projectResult = await scanProject(folder.name, folderPath);
-        if (projectResult.requirements.length > 0) {
-          items.push(projectResult);
-          totalRequirements += projectResult.requirements.length;
-        }
-      } else if (isRequirementFolder(folder.name)) {
-        const reqMeta = await getRequirementMeta(folderPath, folder.name);
-        items.push(reqMeta);
-        totalRequirements++;
-      }
-      // 其他文件夹忽略
-    }
-
+    // 合并所有项
+    const items = [...projects, ...standaloneReqs];
     items.sort((a, b) => new Date(b.updateTime) - new Date(a.updateTime));
 
-    const projectCount = items.filter(r => r.type === 'project').length;
+    const projectCount = projects.length;
+    const totalRequirements = projects.reduce((sum, p) => sum + p.requirements.length, 0) + standaloneReqs.length;
 
     return {
       items,
@@ -132,30 +216,49 @@ export async function scanRequests(workspace) {
 }
 
 /**
- * 扫描项目文件夹
+ * 递归扫描项目文件夹，查找所有 S- 需求（支持嵌套子目录）
  */
 async function scanProject(projectName, projectPath) {
-  const stats = await fs.stat(projectPath);
-  const entries = await fs.readdir(projectPath, { withFileTypes: true });
-  const reqFolders = entries.filter(e => e.isDirectory() && isRequirementFolder(e.name));
-
   const requirements = [];
-  let latestTime = stats.mtime;
+  let latestTime = (await fs.stat(projectPath)).mtime;
+  const seenReqNames = new Set();
 
-  for (const reqFolder of reqFolders) {
-    const reqPath = path.join(projectPath, reqFolder.name);
+  async function search(dirPath) {
+    let entries;
     try {
-      const reqMeta = await getRequirementMeta(reqPath, reqFolder.name, projectName);
-      requirements.push(reqMeta);
+      entries = await fs.readdir(dirPath, { withFileTypes: true });
+    } catch {
+      return;
+    }
 
-      // 更新项目的最新时间
-      if (new Date(reqMeta.updateTime) > new Date(latestTime)) {
-        latestTime = reqMeta.updateTime;
+    for (const entry of entries) {
+      if (!entry.isDirectory() || entry.name.startsWith('.')) continue;
+
+      const fullPath = path.join(dirPath, entry.name);
+
+      if (isRequirementFolder(entry.name)) {
+        if (seenReqNames.has(entry.name)) continue;
+        seenReqNames.add(entry.name);
+
+        try {
+          const reqMeta = await getRequirementMeta(fullPath, entry.name, projectName);
+          requirements.push(reqMeta);
+
+          if (new Date(reqMeta.updateTime) > new Date(latestTime)) {
+            latestTime = reqMeta.updateTime;
+          }
+        } catch (err) {
+          console.error(`扫描需求 ${entry.name} 失败:`, err);
+        }
+      } else if (!isProjectFolder(entry.name)) {
+        // 项目内嵌套的普通子目录：递归进入
+        await search(fullPath);
       }
-    } catch (err) {
-      console.error(`扫描需求 ${reqFolder.name} 失败:`, err);
+      // 项目内嵌套的 P- 目录忽略（P- 是顶级项目标识）
     }
   }
+
+  await search(projectPath);
 
   // 按更新时间倒序
   requirements.sort((a, b) => new Date(b.updateTime) - new Date(a.updateTime));
@@ -203,6 +306,7 @@ function rewriteImagePaths(content, workspace, requestId) {
 
 /**
  * 获取单个需求详情
+ * 通过递归搜索文件系统中的 P-/S- 文件夹来定位
  */
 export async function getRequestDetail(workspace, id) {
   // id 可能是 "S-独立需求" 或 "P-项目/S-需求"
@@ -211,11 +315,26 @@ export async function getRequestDetail(workspace, id) {
   let folderPath;
 
   if (parts.length === 1) {
-    // 独立需求
-    folderPath = path.join(workspaceDir, parts[0]);
+    // 独立需求：递归查找 S-xxx 文件夹
+    folderPath = await findFolderByName(workspaceDir, parts[0]);
+  } else if (parts.length === 2) {
+    // 项目内的需求：先找 P-xxx 文件夹，再在其内部找 S-xxx
+    const projectPath = await findFolderByName(workspaceDir, parts[0]);
+    if (projectPath) {
+      folderPath = await findFolderByName(projectPath, parts[1]);
+    }
   } else {
-    // 项目内的需求
-    folderPath = path.join(workspaceDir, ...parts);
+    // 多级路径：最后一个部分是 S-需求名，倒数第二个是 P-项目名
+    const projectName = parts[parts.length - 2];
+    const reqName = parts[parts.length - 1];
+    const projectPath = await findFolderByName(workspaceDir, projectName);
+    if (projectPath) {
+      folderPath = await findFolderByName(projectPath, reqName);
+    }
+  }
+
+  if (!folderPath) {
+    throw new Error(`需求 ${id} 不存在`);
   }
 
   try {
@@ -301,12 +420,45 @@ export async function getRequestDetail(workspace, id) {
 }
 
 /**
- * 获取原型文件路径
+ * 通过 ID 解析需求文件夹的绝对路径
+ * @param {string} workspace - 工作区名称
+ * @param {string} requestId - 需求 ID（如 "S-xxx" 或 "P-xxx/S-xxx"）
+ * @returns {Promise<string>} 需求文件夹的绝对路径
  */
-export function getPrototypeFilePath(workspace, requestId, filePath) {
-  // requestId 可能是 "S-独立需求" 或 "P-项目/S-需求"
+export async function resolveRequestPath(workspace, requestId) {
   const parts = requestId.split('/');
   const workspaceDir = getWorkspaceDir(workspace);
+
+  if (parts.length === 1) {
+    // 独立需求
+    const found = await findFolderByName(workspaceDir, parts[0]);
+    if (!found) throw new Error(`需求 ${requestId} 不存在`);
+    return found;
+  }
+
+  // 项目内的需求：先找项目文件夹，再在其内部找需求
+  const projectName = parts[0];
+  const reqName = parts[parts.length - 1];
+
+  const projectPath = await findFolderByName(workspaceDir, projectName);
+  if (!projectPath) throw new Error(`项目 ${projectName} 不存在`);
+
+  const reqPath = await findFolderByName(projectPath, reqName);
+  if (!reqPath) throw new Error(`需求 ${requestId} 不存在`);
+
+  return reqPath;
+}
+
+/**
+ * 获取原型文件路径
+ * 通过递归搜索定位 P-/S- 文件夹
+ * @param {string} workspace - 工作区名称
+ * @param {string} requestId - 需求 ID
+ * @param {string} filePath - 原型文件相对路径（如 /原型/index.html）
+ * @returns {Promise<string>} 原型文件的绝对路径
+ */
+export async function getPrototypeFilePath(workspace, requestId, filePath) {
+  const reqFolderPath = await resolveRequestPath(workspace, requestId);
 
   // 移除前导斜杠和 "/原型/" 前缀
   const normalizedPath = filePath
@@ -315,6 +467,17 @@ export function getPrototypeFilePath(workspace, requestId, filePath) {
     .split('/')
     .join(path.sep);
 
-  // 构建完整路径
-  return path.join(workspaceDir, ...parts, '原型', normalizedPath);
+  return path.join(reqFolderPath, '原型', normalizedPath);
+}
+
+/**
+ * 通过 ID 获取需求文件夹中静态资源文件的绝对路径
+ * @param {string} workspace - 工作区名称
+ * @param {string} requestId - 需求 ID（如 "S-xxx" 或 "P-xxx/S-xxx"）
+ * @param {string} assetPath - 资源相对路径（如 图片.png）
+ * @returns {Promise<string>} 资源文件的绝对路径
+ */
+export async function getAssetFilePath(workspace, requestId, assetPath) {
+  const reqFolderPath = await resolveRequestPath(workspace, requestId);
+  return path.join(reqFolderPath, assetPath.split('/').join(path.sep));
 }

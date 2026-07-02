@@ -67,8 +67,8 @@
                 </h3>
                 <div class="card-bottom">
                   <div class="tags">
-                    <t-tag v-if="req.hasDoc" theme="primary" variant="light" size="small">文档 {{ req.docList.length }}</t-tag>
-                    <t-tag v-if="req.hasPrototype" theme="success" variant="light" size="small">原型 {{ req.prototypeCount || 0 }}</t-tag>
+                    <t-tag theme="primary" variant="light" size="small">文档 {{ req.docList.length }}</t-tag>
+                    <t-tag theme="success" variant="light" size="small">原型 {{ req.prototypeCount || 0 }}</t-tag>
                   </div>
                   <div class="card-actions">
                     <span class="time">{{ formatRelativeTime(req.updateTime) }}</span>
@@ -165,8 +165,8 @@
                       </h3>
                       <div class="card-bottom">
                         <div class="tags">
-                          <t-tag v-if="item.hasDoc" theme="primary" variant="light" size="small">文档 {{ item.docList.length }}</t-tag>
-                          <t-tag v-if="item.hasPrototype" theme="success" variant="light" size="small">原型 {{ item.prototypeCount || 0 }}</t-tag>
+                          <t-tag theme="primary" variant="light" size="small">文档 {{ item.docList.length }}</t-tag>
+                          <t-tag theme="success" variant="light" size="small">原型 {{ item.prototypeCount || 0 }}</t-tag>
                         </div>
                         <div class="card-actions">
                           <span class="time">{{ formatRelativeTime(item.updateTime) }}</span>
@@ -241,8 +241,8 @@
                   </h3>
                   <div class="card-bottom">
                     <div class="tags">
-                      <t-tag v-if="item.hasDoc" theme="primary" variant="light" size="small">文档 {{ item.docList.length }}</t-tag>
-                      <t-tag v-if="item.hasPrototype" theme="success" variant="light" size="small">原型 {{ item.prototypeCount || 0 }}</t-tag>
+                      <t-tag theme="primary" variant="light" size="small">文档 {{ item.docList.length }}</t-tag>
+                      <t-tag theme="success" variant="light" size="small">原型 {{ item.prototypeCount || 0 }}</t-tag>
                     </div>
                     <div class="card-actions">
                       <span class="time">{{ formatRelativeTime(item.updateTime) }}</span>
@@ -294,8 +294,8 @@
               </h4>
             <div class="req-meta">
               <div class="req-tags">
-                <t-tag v-if="req.hasDoc" theme="primary" variant="light" size="small">文档 {{ req.docList.length }}</t-tag>
-                <t-tag v-if="req.hasPrototype" theme="success" variant="light" size="small">原型 {{ req.prototypeCount || 0 }}</t-tag>
+                <t-tag theme="primary" variant="light" size="small">文档 {{ req.docList.length }}</t-tag>
+                <t-tag theme="success" variant="light" size="small">原型 {{ req.prototypeCount || 0 }}</t-tag>
               </div>
               <div class="req-actions">
                 <span class="time">{{ formatRelativeTime(req.updateTime) }}</span>
@@ -320,26 +320,48 @@
     <t-dialog
       v-model:visible="mcpDialogVisible"
       header="MCP 配置"
-      width="560px"
+      width="620px"
       :footer="false"
     >
       <div class="mcp-content">
         <p class="mcp-desc">
-          在 AI 工具中配置以下 MCP 服务地址，即可通过 AI 读取当前工作区的文档内容。
+          在 AI 工具中配置以下 MCP 服务地址，即可通过 AI 读取文档内容。
         </p>
-        <div class="mcp-code-wrapper">
-          <pre class="mcp-code"><code>{{ mcpConfigJson }}</code></pre>
-          <t-button
-            class="mcp-copy-btn"
-            size="small"
-            theme="default"
-            @click="copyMcpConfig"
-          >
-            {{ copied ? '已复制' : '复制' }}
-          </t-button>
+
+        <!-- 全局 MCP：支持所有工作空间 -->
+        <div class="mcp-section">
+          <h4 class="mcp-section-title">全局（支持所有工作空间）</h4>
+          <div class="mcp-code-wrapper">
+            <pre class="mcp-code"><code>{{ globalMcpConfig }}</code></pre>
+            <t-button
+              class="mcp-copy-btn"
+              size="small"
+              theme="default"
+              @click="copyText(globalMcpConfig, 'globalCopied')"
+            >
+              {{ globalCopied ? '已复制' : '复制' }}
+            </t-button>
+          </div>
         </div>
+
+        <!-- 单工作空间 MCP -->
+        <div class="mcp-section" v-if="currentWorkspace">
+          <h4 class="mcp-section-title">单工作空间（{{ currentWorkspace }}）</h4>
+          <div class="mcp-code-wrapper">
+            <pre class="mcp-code"><code>{{ singleMcpConfig }}</code></pre>
+            <t-button
+              class="mcp-copy-btn"
+              size="small"
+              theme="default"
+              @click="copyText(singleMcpConfig, 'singleCopied')"
+            >
+              {{ singleCopied ? '已复制' : '复制' }}
+            </t-button>
+          </div>
+        </div>
+
         <p class="mcp-note">
-          <strong>说明：</strong>URL 会自动适配当前服务器地址和工作区（{{ currentWorkspace }}）。
+          <strong>说明：</strong>全局 MCP 可访问所有工作空间，调用工具时需指定 <code>workspace</code> 参数。单工作空间 MCP 无需指定工作空间。
         </p>
       </div>
     </t-dialog>
@@ -425,12 +447,11 @@ const loading = ref(true);
 const projectDialogVisible = ref(false);
 const currentProject = ref(null);
 const mcpDialogVisible = ref(false);
-const copied = ref(false);
 
 const currentWorkspace = computed(() => decodeURIComponent(route.params.workspace || ''));
 
 const workspaceOptions = computed(() =>
-  workspaces.value.map(ws => ({ content: ws, value: ws }))
+  workspaces.value.map(ws => ({ content: ws.name, value: ws.name }))
 );
 
 function handleWorkspaceClick(data) {
@@ -780,11 +801,27 @@ function formatRelativeTime(time) {
 }
 
 // MCP 配置
-const mcpConfigJson = computed(() => {
+const globalCopied = ref(false);
+const singleCopied = ref(false);
+
+const globalMcpConfig = computed(() => {
   const origin = window.location.origin;
-  const ws = currentWorkspace.value;
   const config = {
     'PRD-MCP': {
+      type: 'http',
+      url: `${origin}/mcp/`
+    }
+  };
+  return JSON.stringify(config, null, 2);
+});
+
+const singleMcpConfig = computed(() => {
+  const origin = window.location.origin;
+  const ws = currentWorkspace.value;
+  const found = workspaces.value.find(w => w.name === ws);
+  const initials = found?.initials || ws.toUpperCase();
+  const config = {
+    [`PRD-MCP-${initials}`]: {
       type: 'http',
       url: `${origin}/mcp/${ws}`
     }
@@ -792,33 +829,39 @@ const mcpConfigJson = computed(() => {
   return JSON.stringify(config, null, 2);
 });
 
-function copyMcpConfig() {
-  const text = mcpConfigJson.value;
-  if (navigator.clipboard && window.isSecureContext) {
-    navigator.clipboard.writeText(text).then(() => {
-      copied.value = true;
-      setTimeout(() => { copied.value = false; }, 2000);
-    }).catch(() => fallbackCopy(text));
-  } else {
-    fallbackCopy(text);
-  }
-}
+function copyText(text, stateKey) {
+  const copy = () => {
+    if (navigator.clipboard && window.isSecureContext) {
+      return navigator.clipboard.writeText(text);
+    } else {
+      return new Promise((resolve, reject) => {
+        const textarea = document.createElement('textarea');
+        textarea.value = text;
+        textarea.style.position = 'fixed';
+        textarea.style.opacity = '0';
+        document.body.appendChild(textarea);
+        textarea.select();
+        try {
+          document.execCommand('copy');
+          resolve();
+        } catch (e) {
+          reject(e);
+        }
+        document.body.removeChild(textarea);
+      });
+    }
+  };
 
-function fallbackCopy(text) {
-  const textarea = document.createElement('textarea');
-  textarea.value = text;
-  textarea.style.position = 'fixed';
-  textarea.style.opacity = '0';
-  document.body.appendChild(textarea);
-  textarea.select();
-  try {
-    document.execCommand('copy');
-    copied.value = true;
-    setTimeout(() => { copied.value = false; }, 2000);
-  } catch {
+  copy().then(() => {
+    if (stateKey === 'globalCopied') globalCopied.value = true;
+    else singleCopied.value = true;
+    setTimeout(() => {
+      if (stateKey === 'globalCopied') globalCopied.value = false;
+      else singleCopied.value = false;
+    }, 2000);
+  }).catch(() => {
     alert('复制失败，请手动复制');
-  }
-  document.body.removeChild(textarea);
+  });
 }
 </script>
 
@@ -1203,9 +1246,23 @@ function fallbackCopy(text) {
   line-height: 1.6;
 }
 
+.mcp-section {
+  margin-bottom: 20px;
+}
+
+.mcp-section-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: #333;
+  margin: 0 0 8px 0;
+  padding: 6px 10px;
+  background: #f3f4f6;
+  border-radius: 6px;
+}
+
 .mcp-code-wrapper {
   position: relative;
-  margin-bottom: 16px;
+  margin-bottom: 4px;
 }
 
 .mcp-code {

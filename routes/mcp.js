@@ -3,38 +3,83 @@ import { z } from 'zod';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { scanWorkspaces } from '../services/fileScanner.js';
-import { listFiles, readFile } from '../services/mcpTools.js';
+import { listFiles, readFile, getWorkspaceInitials } from '../services/mcpTools.js';
 
 const router = express.Router();
 
 /**
  * 创建绑定到指定工作区的 MCP Server 实例
- * @param {string} workspace - 工作区名称
- * @returns {McpServer}
  */
 function createMcpServer(workspace) {
+  const initials = getWorkspaceInitials(workspace);
   const server = new McpServer(
-    { name: 'prd-cloud', version: '1.0.0' },
+    { name: `prd-cloud-${initials}`, version: '1.0.0' },
     { capabilities: { tools: {} } }
   );
 
-  // 注册 list_files 工具
   server.tool(
     'list_files',
-    '列出工作区中的文件和目录。返回目录树结构，包含文件名、类型和大小。可指定子路径查看特定目录。',
+    `[${workspace}] 支持查询「${workspace}」工作空间的文档。列出工作区中的文件和目录，返回目录树结构，包含文件名、类型和大小。`,
     { path: z.string().optional().describe('可选的子路径，用于查看特定目录下的文件，默认为工作区根目录') },
     async (args) => {
       return await listFiles(workspace, args);
     }
   );
 
-  // 注册 read_file 工具
   server.tool(
     'read_file',
-    '读取工作区中指定文件的内容。支持 Markdown、HTML、CSS、JS 等文本文件，不支持二进制文件（图片、PDF、Office 等）。\n\n示例：path = "P-安全体检/S-分析报告-26-4-1/分析报告需求文档.md"',
-    { path: z.string().describe('文件在工作区中的相对路径。格式：项目/需求/文件名，如 "P-安全体检/S-分析报告-26-4-1/分析报告需求文档.md"') },
+    `[${workspace}] 支持查询「${workspace}」工作空间的文档。读取指定文件的内容，支持 Markdown、HTML、CSS、JS 等文本文件。\n\n` +
+    `文件路径格式：工作空间/${workspace}/P-项目/S-需求/文件名。` +
+    `其中第一段「${workspace}」是工作空间名称。\n` +
+    `示例：path = "${workspace}/P-安全体检/S-分析报告/分析报告需求文档.md"`,
+    { path: z.string().describe(`文件路径，格式：${workspace}/P-项目/S-需求/文件名。第一段「${workspace}」为工作空间名。如 "${workspace}/P-安全体检/S-分析报告/分析报告需求文档.md"。系统会自动递归搜索实际文件位置。`) },
     async (args) => {
       return await readFile(workspace, args);
+    }
+  );
+
+  return server;
+}
+
+/**
+ * 创建全局 MCP Server 实例（支持所有工作空间）
+ */
+async function createGlobalMcpServer() {
+  const workspaces = await scanWorkspaces();
+  const wsList = workspaces.join('、');
+  const firstWs = workspaces[0] || '工作空间';
+
+  const server = new McpServer(
+    { name: 'prd-cloud', version: '1.0.0' },
+    { capabilities: { tools: {} } }
+  );
+
+  server.tool(
+    'list_files',
+    `支持查询所有工作空间（${wsList}）的文档。列出指定工作区中的文件和目录，返回目录树结构，包含文件名、类型和大小。`,
+    {
+      workspace: z.string().describe(`要查询的工作空间名称。可用工作空间：${wsList}`),
+      path: z.string().optional().describe('可选的子路径，默认为工作区根目录')
+    },
+    async (args) => {
+      return await listFiles(args.workspace, { path: args.path });
+    }
+  );
+
+  server.tool(
+    'read_file',
+    `支持查询所有工作空间（${wsList}）的文档。读取指定文件的内容，支持 Markdown、HTML、CSS、JS 等文本文件。\n\n` +
+    `文件路径格式：工作空间/P-项目/S-需求/文件名。其中第一段是工作空间名称。\n` +
+    `示例：path = "${firstWs}/P-安全体检/S-分析报告/分析报告需求文档.md"\n` +
+    `（第一段「${firstWs}」是工作空间名称）`,
+    {
+      workspace: z.string().optional().describe(`工作空间名称（可选）。如果路径第一段已是工作空间名，可省略。可用工作空间：${wsList}`),
+      path: z.string().describe(`文件路径。格式：工作空间/P-项目/S-需求/文件名。第一段为工作空间名，如 "${firstWs}/P-安全体检/S-分析报告/分析报告需求文档.md"。若省略 workspace 参数，系统从 path 第一段自动提取工作空间名。`)
+    },
+    async (args) => {
+      // 如果 workspace 没传，从 path 第一段提取
+      const ws = args.workspace || args.path?.split('/')[0] || '';
+      return await readFile(ws, { path: args.path });
     }
   );
 
@@ -57,47 +102,48 @@ const sessions = new Map();
  * - GET 请求用于服务端推送通知（可选）
  */
 router.post('/', async (req, res) => {
-  const workspace = req.workspace;
+  const workspace = req.workspace;   // 单工作区模式有这个值，全局模式没有
+  const isGlobal = !workspace;       // 没有 workspace 则为全局模式
   const sessionId = req.headers['mcp-session-id'];
 
   let transport;
   let server;
 
   if (sessionId && sessions.has(sessionId)) {
-    // 已有会话：复用 transport
     const session = sessions.get(sessionId);
     transport = session.transport;
     server = session.server;
   } else {
-    // 新会话：校验工作区，创建 transport 和 server
-    const workspaces = await scanWorkspaces();
-    if (!workspaces.includes(workspace)) {
-      return res.status(404).json({
-        jsonrpc: '2.0',
-        error: { code: -32001, message: `工作区不存在：${workspace}` },
-        id: null
-      });
+    if (isGlobal) {
+      // 全局模式：不需要校验工作区，直接创建
+      server = await createGlobalMcpServer();
+    } else {
+      // 单工作区模式：校验工作区是否存在
+      const workspaces = await scanWorkspaces();
+      if (!workspaces.includes(workspace)) {
+        return res.status(404).json({
+          jsonrpc: '2.0',
+          error: { code: -32001, message: `工作区不存在：${workspace}` },
+          id: null
+        });
+      }
+      server = createMcpServer(workspace);
     }
 
     transport = new StreamableHTTPServerTransport({
-      sessionIdGenerator: undefined  // 无状态模式，简化实现
+      sessionIdGenerator: undefined
     });
-    server = createMcpServer(workspace);
-
-    // 连接 server 和 transport
     await server.connect(transport);
 
-    // 存储会话
     const sid = transport.sessionId;
     if (sid) {
-      sessions.set(sid, { transport, server });
+      sessions.set(sid, { transport, server, isGlobal });
       transport.onclose = () => {
         sessions.delete(sid);
       };
     }
   }
 
-  // 将请求交给 transport 处理
   try {
     await transport.handleRequest(req, res, req.body);
   } catch (error) {
