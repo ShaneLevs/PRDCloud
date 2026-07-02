@@ -76,7 +76,7 @@ def main():
 
     # Step 1: Build
     step(1, 5, "Building Docker image...")
-    run(f"docker build -t {IMAGE_NAME}:{IMAGE_TAG} .")
+    run(f"docker build --pull=false -t {IMAGE_NAME}:{IMAGE_TAG} .")
     print("  Done.")
 
     # Step 2: Export
