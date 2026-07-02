@@ -19,8 +19,8 @@ function createMcpServer(workspace) {
 
   server.tool(
     'list_files',
-    `[${workspace}] 支持查询「${workspace}」工作空间的文档。列出工作区中的文件和目录，返回目录树结构，包含文件名、类型和大小。`,
-    { path: z.string().optional().describe('可选的子路径，用于查看特定目录下的文件，默认为工作区根目录') },
+    `[${workspace}] 支持查询「${workspace}」工作空间的文档。返回与前端一致的逻辑文档树（P-项目 → S-需求 → MD文档），仅显示 Markdown 文档。`,
+    { path: z.string().optional().describe('可选的过滤路径，如 "P-项目名" 或 "P-项目名/S-需求名"，默认为工作区根目录') },
     async (args) => {
       return await listFiles(workspace, args);
     }
@@ -56,10 +56,10 @@ async function createGlobalMcpServer() {
 
   server.tool(
     'list_files',
-    `支持查询所有工作空间（${wsList}）的文档。列出指定工作区中的文件和目录，返回目录树结构，包含文件名、类型和大小。`,
+    `支持查询所有工作空间（${wsList}）的文档。返回与前端一致的逻辑文档树（P-项目 → S-需求 → MD文档），仅显示 Markdown 文档。`,
     {
       workspace: z.string().describe(`要查询的工作空间名称。可用工作空间：${wsList}`),
-      path: z.string().optional().describe('可选的子路径，默认为工作区根目录')
+      path: z.string().optional().describe('可选的过滤路径，如 "P-项目名" 或 "P-项目名/S-需求名"')
     },
     async (args) => {
       return await listFiles(args.workspace, { path: args.path });

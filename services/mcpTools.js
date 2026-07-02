@@ -1,7 +1,7 @@
 import fs from 'fs/promises';
 import path from 'path';
 import { createRequire } from 'module';
-import { getWorkspaceDir, resolveRequestPath } from './fileScanner.js';
+import { getWorkspaceDir, resolveRequestPath, scanRequests } from './fileScanner.js';
 
 const require = createRequire(import.meta.url);
 const { default: pinyin } = require('pinyin');
@@ -157,79 +157,89 @@ function formatSize(bytes) {
 }
 
 /**
- * 递归扫描目录，构建文件树文本
- * @param {string} dirPath - 目录绝对路径
- * @param {string} workspaceDir - 工作区根目录绝对路径
- * @param {number} indent - 缩进级别
- * @returns {string} 格式化的文件树文本
+ * 构建逻辑文档树（与前端一致的 P-项目/S-需求/MD文档 结构）
+ * @param {string} workspace - 工作区名称
+ * @param {string|undefined} filterPath - 可选的过滤路径
+ * @returns {Promise<string>} 格式化的文档树文本
  */
-async function scanDirectory(dirPath, workspaceDir, indent = 0) {
-  const prefix = '  '.repeat(indent);
-  let result = '';
+async function buildLogicalTree(workspace, filterPath) {
+  const { items } = await scanRequests(workspace);
+  if (!items.length) return '目录为空';
 
-  let entries;
-  try {
-    entries = await fs.readdir(dirPath, { withFileTypes: true });
-  } catch {
-    return `${prefix}(无法读取目录)\n`;
-  }
+  let filterProject = null;   // P-xxx
+  let filterReq = null;       // S-xxx
 
-  // 过滤隐藏文件/目录，排序：目录在前，文件在后
-  const visible = entries.filter(e => !e.name.startsWith('.'));
-  const dirs = visible.filter(e => e.isDirectory()).sort((a, b) => a.name.localeCompare(b.name));
-  const files = visible.filter(e => e.isFile()).sort((a, b) => a.name.localeCompare(b.name));
-
-  for (const dir of dirs) {
-    const dirFullPath = path.join(dirPath, dir.name);
-    result += `${prefix}${dir.name}/\n`;
-    result += await scanDirectory(dirFullPath, workspaceDir, indent + 1);
-  }
-
-  for (const file of files) {
-    let sizeInfo = '';
-    try {
-      const stat = await fs.stat(path.join(dirPath, file.name));
-      sizeInfo = ` (${formatSize(stat.size)})`;
-    } catch {
-      sizeInfo = ' (未知大小)';
+  // 解析过滤路径：支持 "P-xxx", "P-xxx/S-xxx" 两种粒度
+  if (filterPath) {
+    const normalized = filterPath.replace(/\\/g, '/').replace(/^\/+/, '');
+    const parts = normalized.split('/').filter(Boolean);
+    // 跳过工作空间名
+    const first = parts[0];
+    if (first === workspace) {
+      parts.shift();
     }
-    result += `${prefix}${file.name}${sizeInfo}\n`;
+    if (parts.length >= 1 && parts[0].startsWith('P-')) {
+      filterProject = parts[0];
+    } else if (parts.length >= 1 && parts[0].startsWith('S-')) {
+      filterReq = parts[0];
+    }
+    if (parts.length >= 2 && parts[1] && parts[1].startsWith('S-')) {
+      filterReq = parts[1];
+    }
+  }
+
+  let result = `${workspace}\n`;
+  const indent = '    ';
+
+  for (const item of items) {
+    if (item.type === 'project') {
+      // 如果指定了 filterReq 且它在项目内，显示该项目
+      // 如果指定了 filterProject，只显示该项目
+      if (filterProject && item.id !== filterProject) {
+        // 检查 filterReq 是否在这个项目内
+        if (!filterReq || !item.requirements.some(r => r.id.endsWith(filterReq))) {
+          continue;
+        }
+      }
+      if (filterReq && !filterProject && !item.requirements.some(r => r.id.endsWith(filterReq))) {
+        continue;
+      }
+
+      result += `${indent}${item.name}\n`;
+      for (const req of item.requirements) {
+        if (filterReq && !req.id.endsWith(filterReq)) continue;
+        if (!req.hasDoc) continue; // 只显示有文档的需求
+        result += `${indent}${indent}${req.name}\n`;
+        for (const doc of req.docList) {
+          result += `${indent}${indent}${indent}${doc}\n`;
+        }
+      }
+    } else if (item.type === 'requirement') {
+      // 独立需求
+      if (filterProject) continue; // 过滤项目时不显示独立需求
+      if (filterReq && item.id !== filterReq) continue;
+      if (!item.hasDoc) continue;
+      result += `${indent}${item.name}\n`;
+      for (const doc of item.docList) {
+        result += `${indent}${indent}${doc}\n`;
+      }
+    }
   }
 
   return result;
 }
 
 /**
- * MCP 工具：列出工作区文件
+ * MCP 工具：列出工作区文档结构
+ * 返回与前端一致的 P-项目/S-需求/MD文档 逻辑树，不包含原型和实际文件系统结构
  * @param {string} workspace - 工作区名称
- * @param {{ path?: string }} args - 可选子路径
+ * @param {{ path?: string }} args - 可选过滤路径
  * @returns {Promise<{ content: Array<{ type: string, text: string }>, isError?: boolean }>}
  */
 export async function listFiles(workspace, args = {}) {
   try {
-    const inputPath = args.path || '';
-    const { resolvedPath: targetPath, logicalPath } = await resolveMcpPath(workspace, inputPath);
-    const workspaceDir = getWorkspaceDir(workspace);
-
-    // 检查目标路径是否存在且为目录
-    let stat;
-    try {
-      stat = await fs.stat(targetPath);
-    } catch {
-      return {
-        content: [{ type: 'text', text: `路径不存在：${logicalPath || '/'}` }],
-        isError: true
-      };
-    }
-
-    if (!stat.isDirectory()) {
-      return {
-        content: [{ type: 'text', text: `路径不是目录：${logicalPath}` }],
-        isError: true
-      };
-    }
-
-    const output = await scanDirectory(targetPath, workspaceDir);
+    const filterPath = args.path || '';
+    const output = await buildLogicalTree(workspace, filterPath);
 
     if (!output.trim()) {
       return {
@@ -237,13 +247,8 @@ export async function listFiles(workspace, args = {}) {
       };
     }
 
-    // 添加相对路径前缀信息
-    const pathInfo = logicalPath
-      ? `工作区: ${workspace}\n路径: ${logicalPath}\n\n`
-      : `工作区: ${workspace} (根目录)\n\n`;
-
     return {
-      content: [{ type: 'text', text: pathInfo + output }]
+      content: [{ type: 'text', text: output }]
     };
   } catch (error) {
     return {
