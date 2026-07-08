@@ -75,7 +75,24 @@ GET /api/requests/prototype/:id/*        # 提供原型静态文件
 
 **重要：** 在 `routes/requests.js` 中，`/prototype/*` 路由必须定义在 `/*` 之前，否则通配符路由会先匹配。
 
-## 关键实现细节
+## 跨平台兼容性
+
+**开发环境：Windows，部署环境：Linux 服务器。** 所有代码必须同时兼容两个平台。
+
+**路径处理：**
+- 始终使用 `path.join()` / `path.resolve()`，禁止硬编码 `\` 或 `/`
+- 路径检查使用 `path.sep`：`resolved.startsWith(DATA_ROOT + path.sep)`
+- 前端路由/API 中的逻辑路径统一使用 `/` 分隔
+
+**文件系统差异：**
+- Linux 文件系统区分大小写，Windows 不区分 — 文件名引用需保持一致的大小写
+- `fs.rename()` 在 Docker 跨设备场景会报 `EXDEV` 错误，跨分区移动文件请用 `copyFile + unlink`
+- `multer` 在 Linux 上解析中文文件名默认用 UTF-8，Windows 上可能用 latin1 — 上传文件需显式处理编码
+
+**API 响应类型校验：**
+- 后端 API 返回对象数组（如 `[{name, initials}]`）时，前端使用前确认字段名和类型
+- 若将整个对象当作字符串使用，JS 会静默转换为 `"[object Object]"`，导致路径错误而不报类型异常
+- **典型 bug：** `Admin.vue` 中 `initTree()` 曾将 `ws` 对象直接赋给 tree node 的 `value`，导致 `fs.stat('/app/data/[object Object]')`
 
 **路径编码：**
 - 路由使用正则匹配含斜杠路径：`path: '/view/:path(.*)'`

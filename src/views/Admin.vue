@@ -165,6 +165,26 @@
       <t-input v-model="renameNewName" placeholder="请输入新名称" clearable />
     </t-dialog>
 
+    <!-- 删除文件夹对话框 -->
+    <t-dialog
+      v-model:visible="showDeleteDialog"
+      header="删除文件夹"
+      :confirm-btn="{ content: '确认删除', theme: 'danger', disabled: deleteConfirmName !== deleteTarget?.name, loading: deleteLoading }"
+      @confirm="doDeleteFolder"
+      @close="deleteConfirmName = ''"
+    >
+      <div class="delete-confirm-content">
+        <p class="delete-warning">
+          <t-icon name="error-circle" size="18px" style="color: var(--td-error-color); vertical-align: middle; margin-right: 4px;" />
+          此文件夹包含 <strong>{{ deleteTarget?.children || 0 }}</strong> 个项目，删除后将<strong>无法恢复</strong>。
+        </p>
+        <p class="delete-hint">
+          请输入文件夹名称 <strong>「{{ deleteTarget?.name }}」</strong> 以确认删除：
+        </p>
+        <t-input v-model="deleteConfirmName" placeholder="请输入文件夹名称" />
+      </div>
+    </t-dialog>
+
   </div>
 </template>
 
@@ -209,6 +229,12 @@ const showRenameDialog = ref(false);
 const renameTarget = ref(null);
 const renameNewName = ref('');
 const renameLoading = ref(false);
+
+// 删除文件夹（非空目录）
+const showDeleteDialog = ref(false);
+const deleteTarget = ref(null);
+const deleteConfirmName = ref('');
+const deleteLoading = ref(false);
 
 // 面包屑
 const pathSegments = computed(() => {
@@ -274,16 +300,26 @@ const columns = [
         title: '重命名',
         onClick: () => openRename(row)
       }));
-      btns.push(hFunc(Popconfirm, {
-        content: '确定要删除此文件吗？',
-        confirmBtn: { content: '删除', theme: 'danger' },
-        onConfirm: () => doDelete(row)
-      }, {
-        default: () => hFunc(DeleteIcon, {
+      if (row.type === 'directory' && row.children > 0) {
+        // 非空目录：打开确认弹窗，需输入文件夹名称
+        btns.push(hFunc(DeleteIcon, {
           size: '18px',
-          style: { cursor: 'pointer', color: 'var(--td-error-color)' }
-        })
-      }));
+          style: { cursor: 'pointer', color: 'var(--td-error-color)' },
+          onClick: () => openDeleteDialog(row)
+        }));
+      } else {
+        // 文件或空目录：Popconfirm 直接确认
+        btns.push(hFunc(Popconfirm, {
+          content: row.type === 'directory' ? '确定要删除此空文件夹吗？' : '确定要删除此文件吗？',
+          confirmBtn: { content: '删除', theme: 'danger' },
+          onConfirm: () => doDelete(row)
+        }, {
+          default: () => hFunc(DeleteIcon, {
+            size: '18px',
+            style: { cursor: 'pointer', color: 'var(--td-error-color)' }
+          })
+        }));
+      }
       return hFunc('div', { style: { display: 'flex', alignItems: 'center' } }, btns);
     }
   }
@@ -314,8 +350,8 @@ async function initTree() {
     const res = await fetch('/api/workspaces');
     const workspaces = await res.json();
     treeData.value = workspaces.map(ws => ({
-      value: ws,
-      label: ws
+      value: ws.name,
+      label: ws.name
     }));
   } catch (error) {
     MessagePlugin.error('获取工作区列表失败');
@@ -382,6 +418,33 @@ async function doRename() {
     MessagePlugin.error(error.message);
   } finally {
     renameLoading.value = false;
+  }
+}
+
+// 删除文件夹（非空目录）
+function openDeleteDialog(row) {
+  deleteTarget.value = row;
+  deleteConfirmName.value = '';
+  showDeleteDialog.value = true;
+}
+
+async function doDeleteFolder() {
+  if (deleteConfirmName.value !== deleteTarget.value?.name) {
+    MessagePlugin.warning('请输入正确的文件夹名称');
+    return;
+  }
+  deleteLoading.value = true;
+  try {
+    const fullPath = currentPath.value ? `${currentPath.value}/${deleteTarget.value.name}` : deleteTarget.value.name;
+    await deleteFile(fullPath);
+    MessagePlugin.success('删除成功');
+    showDeleteDialog.value = false;
+    deleteConfirmName.value = '';
+    loadFileList(currentPath.value);
+  } catch (error) {
+    MessagePlugin.error(error.message);
+  } finally {
+    deleteLoading.value = false;
   }
 }
 
@@ -632,5 +695,22 @@ onMounted(async () => {
 .upload-btn {
   align-self: flex-end;
   margin-top: 8px;
+}
+
+.delete-confirm-content {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.delete-warning {
+  color: var(--td-text-color-primary);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.delete-hint {
+  color: var(--td-text-color-secondary);
+  font-size: 13px;
 }
 </style>
