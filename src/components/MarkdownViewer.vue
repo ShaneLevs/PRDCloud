@@ -112,6 +112,7 @@
       <div ref="contentRef" class="markdown-viewer" v-show="!isMindmapView">
         <ChatMarkdown
           v-if="content"
+          :key="content"
           :content="content"
           :options="cherryOptions"
           class="chat-markdown-content"
@@ -386,6 +387,9 @@ function wrapMermaidDiagrams() {
 
   const cherryRoot = tchat.shadowRoot.querySelector('.cherry');
   if (!cherryRoot) return;
+
+  // 清除上一次文档遗留的 mermaid-block 包装器
+  cherryRoot.querySelectorAll('.mermaid-block').forEach(w => w.remove());
 
   // 确保 Shadow DOM 中有 mermaid 样式（:deep() 可能无法穿透 Shadow DOM）
   if (!tchat.shadowRoot.querySelector('#mermaid-block-styles')) {
@@ -1109,12 +1113,12 @@ function extractTocFromDOM() {
 let tocTimer = null;
 watch(() => props.content, () => {
   nextTick(() => {
+    // :key="content" 会重建 ChatMarkdown（新 shadowRoot），需重新启动观察器
+    startMermaidWatcher();
     clearTimeout(tocTimer);
     tocTimer = setTimeout(() => {
       toc.value = extractTocFromDOM();
       bindCopyButtons();
-      // startMermaidWatcher 已在 onMounted 中设置，
-      // Observer 监听 shadowRoot，内容更新后自动重新包装
     }, 300);
   });
 }, { immediate: true });
@@ -1168,7 +1172,7 @@ function scrollToHeading(id) {
   width: 280px;
   flex-shrink: 0;
   height: 100%;
-  overflow-y: overlay;
+  overflow-y: auto;
   transition: all 0.3s ease;
   opacity: 1;
   transform: translateX(0);
@@ -1184,16 +1188,11 @@ function scrollToHeading(id) {
 }
 
 .toc-sidebar::-webkit-scrollbar-thumb {
-  background: transparent;
-  border-radius: 3px;
-  transition: background 0.3s;
-}
-
-.toc-sidebar:hover::-webkit-scrollbar-thumb {
   background: rgba(0, 0, 0, 0.15);
+  border-radius: 3px;
 }
 
-.toc-sidebar:hover::-webkit-scrollbar-thumb:hover {
+.toc-sidebar::-webkit-scrollbar-thumb:hover {
   background: rgba(0, 0, 0, 0.3);
 }
 
@@ -1390,7 +1389,7 @@ function scrollToHeading(id) {
   padding: 32px;
   background: white;
   border-radius: 8px;
-  overflow-y: overlay;
+  overflow-y: auto;
   overflow-x: hidden;
   box-sizing: border-box;
   word-break: break-word;
@@ -1407,18 +1406,11 @@ function scrollToHeading(id) {
 }
 
 .markdown-viewer::-webkit-scrollbar-thumb {
-  background: transparent;
-  border-radius: 3px;
-  transition: background 0.3s;
-}
-
-.markdown-viewer:hover::-webkit-scrollbar-thumb,
-.markdown-viewer.is-scrolling::-webkit-scrollbar-thumb {
   background: rgba(0, 0, 0, 0.15);
+  border-radius: 3px;
 }
 
-.markdown-viewer:hover::-webkit-scrollbar-thumb:hover,
-.markdown-viewer.is-scrolling::-webkit-scrollbar-thumb:hover {
+.markdown-viewer::-webkit-scrollbar-thumb:hover {
   background: rgba(0, 0, 0, 0.3);
 }
 

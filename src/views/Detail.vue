@@ -524,13 +524,6 @@ async function handleDownload() {
   overflow-y: auto;
   overflow-x: hidden;
   transition: width 0.3s ease;
-  scrollbar-width: none;
-}
-
-.doc-panel:hover,
-.prototype-panel:hover,
-.doc-panel.is-scrolling,
-.prototype-panel.is-scrolling {
   scrollbar-width: thin;
   scrollbar-color: rgba(0, 0, 0, 0.15) transparent;
 }
@@ -547,21 +540,12 @@ async function handleDownload() {
 
 .doc-panel::-webkit-scrollbar-thumb,
 .prototype-panel::-webkit-scrollbar-thumb {
-  background: transparent;
+  background: rgba(0, 0, 0, 0.15);
   border-radius: 3px;
 }
 
-.doc-panel:hover::-webkit-scrollbar-thumb,
-.prototype-panel:hover::-webkit-scrollbar-thumb,
-.doc-panel.is-scrolling::-webkit-scrollbar-thumb,
-.prototype-panel.is-scrolling::-webkit-scrollbar-thumb {
-  background: rgba(0, 0, 0, 0.15);
-}
-
-.doc-panel:hover::-webkit-scrollbar-thumb:hover,
-.prototype-panel:hover::-webkit-scrollbar-thumb:hover,
-.doc-panel.is-scrolling::-webkit-scrollbar-thumb:hover,
-.prototype-panel.is-scrolling::-webkit-scrollbar-thumb:hover {
+.doc-panel::-webkit-scrollbar-thumb:hover,
+.prototype-panel::-webkit-scrollbar-thumb:hover {
   background: rgba(0, 0, 0, 0.3);
 }
 
