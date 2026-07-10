@@ -370,7 +370,27 @@ function goBack() {
 }
 
 function handleShare() {
-  const url = window.location.origin + window.location.pathname;
+  const basePath = window.location.pathname;
+  const params = new URLSearchParams();
+
+  // 添加当前视图状态
+  if (viewMode.value !== 'split') {
+    params.set('view', viewMode.value);
+  }
+  if (currentDocIndex.value > 0 && request.value?.docList?.length > 1) {
+    params.set('doc', String(currentDocIndex.value));
+  }
+  if (currentPrototypePath.value && viewMode.value !== 'doc') {
+    params.set('proto', currentPrototypePath.value);
+  }
+  if (isFullscreen.value) {
+    params.set('fullscreen', '1');
+  }
+
+  const queryString = params.toString();
+  const encodedUrl = window.location.origin + basePath + (queryString ? '?' + queryString : '');
+  // 解码 URL 中的中文，让链接直接显示中文而非 %XX 编码
+  const url = decodeURIComponent(encodedUrl);
 
   // 尝试使用 clipboard API（需要 HTTPS 或 localhost）
   if (navigator.clipboard) {

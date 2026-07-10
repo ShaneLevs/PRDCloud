@@ -229,7 +229,7 @@ function customCodeBlockRenderer(code, sign, cherry, lang) {
   const langLabel = lang || 'text';
 
   return `
-    <div class="hljs-code-block" style="margin:16px 0;border-radius:8px;overflow:hidden;border:1px solid #e1e4e8;font-family:'SF Mono',Monaco,'Cascadia Code',Consolas,'Courier New',monospace;font-size:13px;">
+    <div class="hljs-code-block" style="margin:16px 0;border-radius:8px;overflow:hidden;border:1px solid #e1e4e8;font-family:'Consolas','Monaco','Menlo','Courier New',monospace;font-size:13px;">
       <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 16px;background:#f6f8fa;border-bottom:1px solid #e1e4e8;">
         <span style="font-weight:600;font-size:12px;color:#57606a;letter-spacing:0.5px;">${langLabel.toUpperCase()}</span>
         <button class="hljs-copy-btn" style="background:none;border:1px solid #d0d7de;border-radius:6px;padding:2px 10px;font-size:12px;color:#57606a;cursor:pointer;font-family:inherit;line-height:1.6;">复制</button>
@@ -1054,13 +1054,13 @@ function scrollToHeading(id) {
   word-break: break-word;
   overscroll-behavior-x: none;
   touch-action: pan-y;
-  scrollbar-width: none;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(0, 0, 0, 0.15) transparent;
 }
 
 .markdown-viewer:hover,
 .markdown-viewer.is-scrolling {
-  scrollbar-width: thin;
-  scrollbar-color: rgba(0, 0, 0, 0.15) transparent;
+  scrollbar-color: rgba(0, 0, 0, 0.25) transparent;
 }
 
 .markdown-viewer::-webkit-scrollbar {
@@ -1072,17 +1072,11 @@ function scrollToHeading(id) {
 }
 
 .markdown-viewer::-webkit-scrollbar-thumb {
-  background: transparent;
+  background: rgba(0, 0, 0, 0.15);
   border-radius: 3px;
 }
 
-.markdown-viewer:hover::-webkit-scrollbar-thumb,
-.markdown-viewer.is-scrolling::-webkit-scrollbar-thumb {
-  background: rgba(0, 0, 0, 0.15);
-}
-
-.markdown-viewer:hover::-webkit-scrollbar-thumb:hover,
-.markdown-viewer.is-scrolling::-webkit-scrollbar-thumb:hover {
+.markdown-viewer::-webkit-scrollbar-thumb:hover {
   background: rgba(0, 0, 0, 0.3);
 }
 
@@ -1109,7 +1103,7 @@ function scrollToHeading(id) {
 }
 
 .chat-markdown-content :deep(code) {
-  font-family: 'Monaco', 'Consolas', 'Fira Code', monospace;
+  font-family: 'Consolas', 'Monaco', 'Menlo', 'Courier New', monospace;
   font-size: 14px;
 }
 
@@ -1216,7 +1210,7 @@ function scrollToHeading(id) {
   margin: 16px 0;
   border: 1px solid #e1e4e8;
   border-radius: 8px;
-  font-family: 'SF Mono', Monaco, 'Cascadia Code', Consolas, 'Courier New', monospace;
+  font-family: 'Consolas', 'Monaco', 'Menlo', 'Courier New', monospace;
   font-size: 13px;
 }
 
