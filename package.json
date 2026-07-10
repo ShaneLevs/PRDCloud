@@ -22,13 +22,9 @@
     "mermaid": "^10.6.0",
     "multer": "^2.1.1",
     "pinyin": "^4.0.0",
-    "react": "^19.2.7",
-    "react-dom": "^19.2.7",
-    "react-zmage": "^1.9.0",
     "tdesign-icons-vue-next": "^0.3.0",
     "tdesign-vue-next": "^1.12.0",
     "vue": "^3.3.4",
-    "vue-easy-lightbox": "^1.19.0",
     "vue-router": "^4.2.4",
     "vuedraggable": "^4.1.0"
   },
