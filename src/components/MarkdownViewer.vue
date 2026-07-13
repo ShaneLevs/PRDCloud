@@ -123,6 +123,18 @@
         <svg ref="mindmapSvgRef" class="mindmap-svg"></svg>
       </div>
     </div>
+
+    <!-- 图片灯箱 -->
+    <Teleport to="body">
+      <div
+        v-if="lightboxVisible"
+        class="image-lightbox-overlay"
+        @click="closeLightbox"
+      >
+        <div class="image-lightbox-close" @click="closeLightbox">✕</div>
+        <img :src="lightboxSrc" class="image-lightbox-img" @click.stop />
+      </div>
+    </Teleport>
   </div>
 </template>
 
@@ -390,6 +402,38 @@ function wrapMermaidDiagrams() {
 }
 
 const copied = ref(false);
+
+// 图片灯箱
+const lightboxVisible = ref(false);
+const lightboxSrc = ref('');
+
+function openLightbox(src) {
+  lightboxSrc.value = src;
+  lightboxVisible.value = true;
+}
+
+function closeLightbox() {
+  lightboxVisible.value = false;
+  lightboxSrc.value = '';
+}
+
+/**
+ * 为 Shadow DOM 中的图片绑定点击放大事件
+ */
+function setupImageLightbox() {
+  const tchat = contentRef.value?.querySelector('t-chat-md-content');
+  if (!tchat?.shadowRoot) return;
+
+  const imgs = tchat.shadowRoot.querySelectorAll('img');
+  imgs.forEach(img => {
+    if (img.dataset.lightboxBound) return;
+    img.dataset.lightboxBound = '1';
+    img.style.cursor = 'pointer';
+    img.addEventListener('click', () => {
+      openLightbox(img.src);
+    });
+  });
+}
 
 // cherry-markdown 配置
 const cherryOptions = computed(() => ({
@@ -680,6 +724,7 @@ onMounted(() => {
     toc.value = extractTocFromDOM();
     bindCopyButtons();
     wrapMermaidDiagrams();
+    setupImageLightbox();
   }, 600);
   // 滚动条显示/隐藏
   addScrollListeners();
@@ -804,10 +849,15 @@ function scrollToHeading(id) {
   margin: 0 auto;
   height: 100%;
   position: relative;
-  transition: gap 0.3s ease;
+  transition: gap 0.3s ease, max-width 0.3s ease;
   width: 100%;
   overflow: hidden;
   overscroll-behavior-x: none;
+}
+
+/* TOC 打开时增加预览区域宽度 */
+.markdown-container:not(.toc-collapsed) {
+  max-width: 1600px;
 }
 
 .markdown-container.toc-collapsed {
@@ -1283,12 +1333,19 @@ function scrollToHeading(id) {
   text-decoration: underline;
 }
 
-/* 图片自适应 */
+/* 图片 50% 宽度 + 点击放大 */
 .chat-markdown-content :deep(img) {
-  max-width: 100% !important;
+  max-width: 50% !important;
   height: auto !important;
   display: block;
   margin: 16px 0;
+  cursor: pointer;
+  border-radius: 4px;
+  transition: transform 0.2s ease;
+}
+
+.chat-markdown-content :deep(img:hover) {
+  transform: scale(1.02);
 }
 
 /* 内容容器 */
@@ -1340,6 +1397,61 @@ function scrollToHeading(id) {
   width: 100%;
   height: 100%;
   min-height: 500px;
+}
+
+/* 思维导图中的 mermaid 图表 */
+
+/* ===================== 图片灯箱 ===================== */
+
+.image-lightbox-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.85);
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  animation: lightbox-fade-in 0.2s ease;
+}
+
+@keyframes lightbox-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.image-lightbox-close {
+  position: absolute;
+  top: 20px;
+  right: 30px;
+  color: #fff;
+  font-size: 32px;
+  cursor: pointer;
+  z-index: 1;
+  width: 48px;
+  height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.1);
+  transition: background 0.2s;
+}
+
+.image-lightbox-close:hover {
+  background: rgba(255, 255, 255, 0.25);
+}
+
+.image-lightbox-img {
+  max-width: 90vw;
+  max-height: 90vh;
+  object-fit: contain;
+  border-radius: 4px;
+  box-shadow: 0 8px 40px rgba(0, 0, 0, 0.5);
+  cursor: default;
 }
 
 /* 思维导图中的 mermaid 图表 */
