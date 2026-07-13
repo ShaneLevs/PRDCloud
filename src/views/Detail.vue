@@ -370,7 +370,7 @@ function goBack() {
 }
 
 function handleShare() {
-  const basePath = window.location.pathname;
+  const basePath = encodeURI(window.location.pathname);
   const params = new URLSearchParams();
 
   // 添加当前视图状态
@@ -388,9 +388,7 @@ function handleShare() {
   }
 
   const queryString = params.toString();
-  const encodedUrl = window.location.origin + basePath + (queryString ? '?' + queryString : '');
-  // 解码 URL 中的中文，让链接直接显示中文而非 %XX 编码
-  const url = decodeURIComponent(encodedUrl);
+  const url = window.location.origin + basePath + (queryString ? '?' + queryString : '');
 
   // 尝试使用 clipboard API（需要 HTTPS 或 localhost）
   if (navigator.clipboard) {
@@ -406,7 +404,7 @@ function handleShare() {
 
 // 复制原型全屏链接
 function handleCopyProtoLink() {
-  const basePath = window.location.pathname;
+  const basePath = encodeURI(window.location.pathname);
   const params = new URLSearchParams();
   params.set('view', 'prototype');
   if (currentPrototypePath.value) {

@@ -577,7 +577,7 @@ function copyHeadingLink(id) {
   searchParams.delete('admin');
   searchParams.set('doc', String(props.modelValue));
   const search = searchParams.toString();
-  const url = window.location.origin + window.location.pathname + '?' + search + `#${id}`;
+  const url = window.location.origin + encodeURI(window.location.pathname) + '?' + search + `#${id}`;
   if (navigator.clipboard) {
     navigator.clipboard.writeText(url).then(() => {
       MessagePlugin.success('链接已复制');
