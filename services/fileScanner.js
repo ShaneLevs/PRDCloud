@@ -78,22 +78,79 @@ async function findFolderByName(rootDir, folderName) {
 }
 
 /**
+ * 文档项排序规则：包含“需求文档”的排在前面，其余按名称排序
+ * 文件夹和文件共用同一套排序逻辑
+ */
+function compareDocItems(a, b) {
+  const aHasXuqiu = a.name.includes('需求文档');
+  const bHasXuqiu = b.name.includes('需求文档');
+  if (aHasXuqiu && !bHasXuqiu) return -1;
+  if (!aHasXuqiu && bHasXuqiu) return 1;
+  return a.name.localeCompare(b.name);
+}
+
+/**
+ * 递归扫描需求文件夹下的文档（.md），构建层级树
+ * 子文件夹作为文档分类，与文件一起排序
+ * 跳过“原型”文件夹和隐藏文件/夹
+ * @param {string} folderPath - 扫描的绝对路径
+ * @param {string} basePath - 相对于需求根目录的路径前缀
+ * @returns {Promise<Array>} 树节点：{ type:'folder', name, path, children } | { type:'file', name, path }
+ */
+async function scanDocsRecursive(folderPath, basePath = '') {
+  let entries;
+  try {
+    entries = await fs.readdir(folderPath, { withFileTypes: true });
+  } catch {
+    return [];
+  }
+
+  const items = [];
+  for (const entry of entries) {
+    if (entry.name.startsWith('.')) continue;
+    const relPath = basePath ? `${basePath}/${entry.name}` : entry.name;
+
+    if (entry.isDirectory()) {
+      // 跳过原型文件夹（原型单独处理）
+      if (entry.name === '原型') continue;
+      const children = await scanDocsRecursive(path.join(folderPath, entry.name), relPath);
+      if (children.length > 0) {
+        items.push({ type: 'folder', name: entry.name, path: relPath, children });
+      }
+    } else if (entry.isFile() && entry.name.endsWith('.md')) {
+      items.push({ type: 'file', name: entry.name, path: relPath });
+    }
+  }
+
+  items.sort(compareDocItems);
+  return items;
+}
+
+/**
+ * 将文档树扁平化为文件路径列表（深度优先，与树的显示顺序一致）
+ */
+function flattenDocTree(tree) {
+  const result = [];
+  for (const node of tree) {
+    if (node.type === 'file') {
+      result.push(node.path);
+    } else if (node.type === 'folder') {
+      result.push(...flattenDocTree(node.children));
+    }
+  }
+  return result;
+}
+
+/**
  * 获取单个需求的元数据
  */
 async function getRequirementMeta(folderPath, folderName, parentPath = '') {
   const stats = await fs.stat(folderPath);
 
-  // 检查是否有 markdown 文件
-  const files = await fs.readdir(folderPath);
-  const mdFiles = files.filter(f => f.endsWith('.md'));
-  // 排序：包含"需求文档"的排在前面
-  mdFiles.sort((a, b) => {
-    const aHasXuqiu = a.includes('需求文档');
-    const bHasXuqiu = b.includes('需求文档');
-    if (aHasXuqiu && !bHasXuqiu) return -1;
-    if (!aHasXuqiu && bHasXuqiu) return 1;
-    return a.localeCompare(b);
-  });
+  // 递归扫描 markdown 文件（含子文件夹分类），构建层级树
+  const docTree = await scanDocsRecursive(folderPath);
+  // 扁平化为路径列表（用于计数和兼容）
+  const docList = flattenDocTree(docTree);
 
   // 检查是否有原型文件夹
   const prototypePath = path.join(folderPath, '原型');
@@ -118,11 +175,12 @@ async function getRequirementMeta(folderPath, folderName, parentPath = '') {
     id,
     name: folderName,
     type: 'requirement',
-    hasDoc: mdFiles.length > 0,
+    hasDoc: docList.length > 0,
     hasPrototype,
     prototypeCount,
     updateTime: stats.mtime,
-    docList: mdFiles
+    docList,
+    docTree
   };
 }
 
@@ -276,8 +334,9 @@ async function scanProject(projectName, projectPath) {
 /**
  * 重写 Markdown 中的相对图片路径
  * 将 ![alt](相对路径) 转换为 ![alt](/api/requests/assets/需求ID/相对路径)
+ * @param {string} docDir - 文档所在子目录（相对于需求根目录），根目录文档为空字符串
  */
-function rewriteImagePaths(content, workspace, requestId) {
+function rewriteImagePaths(content, workspace, requestId, docDir = '') {
   // 匹配 Markdown 图片语法: ![alt](src) 或 ![alt](src "title")
   return content.replace(/!\[([^\]]*)\]\(([^)]+)\)/g, (match, alt, src) => {
     // 跳过绝对 URL（http/https）和 data URI
@@ -298,8 +357,11 @@ function rewriteImagePaths(content, workspace, requestId) {
       filePath = cleanSrc.split(/\s+/)[0];
     }
 
+    // 子文件夹中的文档，其相对图片路径需加上所在目录前缀
+    const fullPath = docDir ? `${docDir}/${filePath}` : filePath;
+
     // 构建 API 路径
-    const apiPath = `/api/${workspace}/requests/assets/${requestId}/${filePath}`;
+    const apiPath = `/api/${workspace}/requests/assets/${requestId}/${fullPath}`;
     return `![${alt}](${apiPath}${title})`;
   });
 }
@@ -338,30 +400,27 @@ export async function getRequestDetail(workspace, id) {
   }
 
   try {
-    const files = await fs.readdir(folderPath);
+    // 递归扫描文档树（含子文件夹分类）
+    const docTree = await scanDocsRecursive(folderPath);
 
-    // 读取所有 markdown 文件
-    const mdFiles = files.filter(f => f.endsWith('.md'));
-    const docList = await Promise.all(
-      mdFiles.map(async (filename) => {
-        let content = await fs.readFile(
-          path.join(folderPath, filename),
-          'utf-8'
-        );
-        // 重写相对路径的图片引用，使其指向 API 静态资源端点
-        content = rewriteImagePaths(content, workspace, id);
-        return { name: filename, content };
-      })
-    );
-
-    // 排序：包含"需求文档"的排在前面
-    docList.sort((a, b) => {
-      const aHasXuqiu = a.name.includes('需求文档');
-      const bHasXuqiu = b.name.includes('需求文档');
-      if (aHasXuqiu && !bHasXuqiu) return -1;
-      if (!aHasXuqiu && bHasXuqiu) return 1;
-      return a.name.localeCompare(b.name);
-    });
+    // 深度优先遍历树，读取每个文档内容，构建扁平 docList 并为文件节点标记 docIndex
+    const docList = [];
+    async function readDocs(nodes) {
+      for (const node of nodes) {
+        if (node.type === 'file') {
+          const absPath = path.join(folderPath, node.path.split('/').join(path.sep));
+          let content = await fs.readFile(absPath, 'utf-8');
+          // 文档所在子目录（用于重写相对图片路径）
+          const docDir = node.path.includes('/') ? node.path.slice(0, node.path.lastIndexOf('/')) : '';
+          content = rewriteImagePaths(content, workspace, id, docDir);
+          node.docIndex = docList.length;
+          docList.push({ name: node.name, content, path: node.path });
+        } else if (node.type === 'folder') {
+          await readDocs(node.children);
+        }
+      }
+    }
+    await readDocs(docTree);
 
     // 检查原型
     const prototypePath = path.join(folderPath, '原型');
@@ -411,6 +470,7 @@ export async function getRequestDetail(workspace, id) {
       name,
       projectName,
       docList,
+      docTree,
       prototypeFiles,
       hasPrototype
     };

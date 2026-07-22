@@ -14,20 +14,33 @@
           收起
         </t-button>
       </div>
-      <!-- 文档切换器 -->
+      <!-- 文档切换器（层级树形列表） -->
       <div v-if="docList.length > 1" class="doc-switcher">
         <div class="doc-switcher-title">文档选择</div>
-        <t-radio-group v-model="localDocIndex" variant="primary-filled" size="large" class="doc-radio-group">
-          <t-radio-button
-            v-for="(doc, index) in docList"
-            :key="index"
-            :value="index"
-            :title="doc.name"
-            @click="onDocChange(index)"
+        <div class="doc-tree">
+          <div
+            v-for="row in treeRows"
+            :key="row.path"
+            class="doc-tree-row"
+            :class="[
+              'doc-tree-' + row.kind,
+              { 'is-active': row.kind === 'file' && row.docIndex === localDocIndex }
+            ]"
+            :style="{ paddingLeft: (10 + row.depth * 16) + 'px' }"
+            :title="row.name"
+            @click="row.kind === 'folder' ? toggleFolder(row.path) : selectDoc(row.docIndex)"
           >
-            {{ doc.name }}
-          </t-radio-button>
-        </t-radio-group>
+            <template v-if="row.kind === 'folder'">
+              <ChevronRightIcon class="doc-tree-arrow" :class="{ 'is-expanded': row.expanded }" />
+              <FolderIcon class="doc-tree-icon doc-tree-icon-folder" />
+              <span class="doc-tree-name">{{ row.name }}</span>
+            </template>
+            <template v-else>
+              <FileIcon class="doc-tree-icon doc-tree-icon-file" />
+              <span class="doc-tree-name">{{ row.name }}</span>
+            </template>
+          </div>
+        </div>
       </div>
       <!-- 目录导航 -->
       <template v-if="toc.length > 0">
@@ -112,6 +125,7 @@
       <div ref="contentRef" class="markdown-viewer" v-show="!isMindmapView">
         <ChatMarkdown
           v-if="content"
+          :key="modelValue"
           :content="content"
           :options="cherryOptions"
           class="chat-markdown-content"
@@ -170,7 +184,7 @@
 <script setup>
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue';
 import { ChatMarkdown } from '@tdesign-vue-next/chat';
-import { ChevronDownIcon, FileCopyIcon, CheckCircleIcon, LinkIcon } from 'tdesign-icons-vue-next';
+import { ChevronDownIcon, ChevronRightIcon, FileCopyIcon, CheckCircleIcon, LinkIcon, FolderIcon, FileIcon } from 'tdesign-icons-vue-next';
 import { MessagePlugin } from 'tdesign-vue-next';
 import { Transformer } from 'markmap-lib';
 import { Markmap } from 'markmap-view';
@@ -219,6 +233,10 @@ const props = defineProps({
     default: ''
   },
   docList: {
+    type: Array,
+    default: () => []
+  },
+  docTree: {
     type: Array,
     default: () => []
   },
@@ -721,6 +739,17 @@ function getCherryRoot() {
   return tchat.shadowRoot.querySelector('.cherry');
 }
 
+/**
+ * 清理 shadow DOM 中手动插入的 mermaid-block 包装器
+ * 切换文档时调用，防止旧文档的 Mermaid 图表残留在新文档预览中
+ */
+function cleanupMermaidBlocks() {
+  const cherryRoot = getCherryRoot();
+  if (!cherryRoot) return;
+  const blocks = cherryRoot.querySelectorAll('.mermaid-block');
+  blocks.forEach(block => block.remove());
+}
+
 // 点击目录中 # 号，复制标题链接
 function copyHeadingLink(id) {
   const searchParams = new URLSearchParams(window.location.search);
@@ -812,7 +841,7 @@ async function handleCopyPath() {
     return;
   }
 
-  const filePath = `${props.workspace}/${props.requestId}/${currentDoc.name}`;
+  const filePath = `${props.workspace}/${props.requestId}/${currentDoc.path || currentDoc.name}`;
 
   try {
     if (navigator.clipboard) {
@@ -859,6 +888,62 @@ const localDocIndex = computed({
 const showSidebar = computed(() => {
   return toc.value.length > 0 || props.docList.length > 1;
 });
+
+// ============================================================
+// 文档层级树（文件夹分类 + 文件，可折叠）
+// ============================================================
+const expandedFolders = ref(new Set());
+
+// 默认展开所有文件夹
+watch(() => props.docTree, () => {
+  const all = new Set();
+  const collect = (nodes) => {
+    for (const n of nodes || []) {
+      if (n.type === 'folder') {
+        all.add(n.path);
+        collect(n.children);
+      }
+    }
+  };
+  collect(props.docTree);
+  expandedFolders.value = all;
+}, { immediate: true, deep: true });
+
+// 将树扁平化为可见行（根据折叠状态），文件夹和文件一起排列
+const treeRows = computed(() => {
+  const rows = [];
+  // 后端未返回 docTree 时，从扁平 docList 兑底构建
+  const tree = (props.docTree && props.docTree.length)
+    ? props.docTree
+    : props.docList.map((d, i) => ({ type: 'file', name: d.name, path: d.path || d.name, docIndex: i }));
+
+  const walk = (nodes, depth) => {
+    for (const node of nodes) {
+      if (node.type === 'folder') {
+        const expanded = expandedFolders.value.has(node.path);
+        rows.push({ kind: 'folder', name: node.name, path: node.path, depth, expanded });
+        if (expanded) walk(node.children || [], depth + 1);
+      } else {
+        rows.push({ kind: 'file', name: node.name, path: node.path, depth, docIndex: node.docIndex });
+      }
+    }
+  };
+  walk(tree, 0);
+  return rows;
+});
+
+function toggleFolder(path) {
+  const next = new Set(expandedFolders.value);
+  if (next.has(path)) next.delete(path);
+  else next.add(path);
+  expandedFolders.value = next;
+}
+
+function selectDoc(docIndex) {
+  if (docIndex === undefined || docIndex === null) return;
+  localDocIndex.value = docIndex;
+  onDocChange(docIndex);
+}
 
 onMounted(() => {
   if (props.viewMode !== 'split') {
@@ -982,12 +1067,21 @@ function setupContentMermaidObserver() {
 }
 
 watch(() => props.content, () => {
+  // 切换文档时立即断开旧 observer 并清理残留的 mermaid-block，
+  // 防止旧文档的 Mermaid 图表出现在新文档预览顶部
+  if (contentMermaidObserver) {
+    contentMermaidObserver.disconnect();
+    contentMermaidObserver = null;
+  }
+  cleanupMermaidBlocks();
+
   nextTick(() => {
     // ChatMarkdown 是 web component，需要等待其内部渲染完成
     clearTimeout(tocTimer);
     tocTimer = setTimeout(() => {
       toc.value = extractTocFromDOM();
       bindCopyButtons();
+      setupImageLightbox();
       wrapMermaidDiagrams();
       setupContentMermaidObserver();
     }, 300);
@@ -1118,20 +1212,72 @@ function scrollToHeading(id) {
   margin-bottom: 8px;
 }
 
-.doc-radio-group {
+/* 文档层级树 */
+.doc-tree {
   display: flex;
   flex-direction: column;
-  width: 100%;
+  gap: 2px;
 }
 
-.doc-radio-group :deep(.t-radio-button) {
-  width: 100%;
+.doc-tree-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 13px;
+  color: #555;
+  transition: background 0.15s ease, color 0.15s ease;
+  user-select: none;
+  min-width: 0;
 }
 
-.doc-radio-group :deep(.t-radio-button__label) {
+.doc-tree-row:hover {
+  background: #f0f0f0;
+}
+
+.doc-tree-row.is-active {
+  background: #ede9fe;
+  color: #4f46e5;
+  font-weight: 600;
+}
+
+.doc-tree-row.is-active .doc-tree-icon-file {
+  color: #4f46e5;
+}
+
+.doc-tree-arrow {
+  flex-shrink: 0;
+  font-size: 14px;
+  color: #999;
+  transition: transform 0.2s ease;
+}
+
+.doc-tree-arrow.is-expanded {
+  transform: rotate(90deg);
+}
+
+.doc-tree-icon {
+  flex-shrink: 0;
+  font-size: 15px;
+}
+
+.doc-tree-icon-folder {
+  color: #f59e0b;
+}
+
+.doc-tree-icon-file {
+  color: #94a3b8;
+}
+
+.doc-tree-name {
+  flex: 1;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  line-height: 1.4;
 }
 
 .toc-header {

@@ -157,7 +157,23 @@ function formatSize(bytes) {
 }
 
 /**
- * 构建逻辑文档树（与前端一致的 P-项目/S-需求/MD文档 结构）
+ * 递归渲染文档树为缩进文本行（文件夹带 / 后缀，与文件一起缩进排列）
+ */
+function renderDocTreeLines(tree, baseIndent, indent) {
+  let out = '';
+  for (const node of tree) {
+    if (node.type === 'folder') {
+      out += `${baseIndent}${node.name}/\n`;
+      out += renderDocTreeLines(node.children, baseIndent + indent, indent);
+    } else {
+      out += `${baseIndent}${node.name}\n`;
+    }
+  }
+  return out;
+}
+
+/**
+ * 构建逻辑文档树（与前端一致的 P-项目/S-需求/文档分类/MD文档 结构）
  * @param {string} workspace - 工作区名称
  * @param {string|undefined} filterPath - 可选的过滤路径
  * @returns {Promise<string>} 格式化的文档树文本
@@ -210,9 +226,7 @@ async function buildLogicalTree(workspace, filterPath) {
         if (filterReq && !req.id.endsWith(filterReq)) continue;
         if (!req.hasDoc) continue; // 只显示有文档的需求
         result += `${indent}${indent}${req.name}\n`;
-        for (const doc of req.docList) {
-          result += `${indent}${indent}${indent}${doc}\n`;
-        }
+        result += renderDocTreeLines(req.docTree || [], indent + indent + indent, indent);
       }
     } else if (item.type === 'requirement') {
       // 独立需求
@@ -220,9 +234,7 @@ async function buildLogicalTree(workspace, filterPath) {
       if (filterReq && item.id !== filterReq) continue;
       if (!item.hasDoc) continue;
       result += `${indent}${item.name}\n`;
-      for (const doc of item.docList) {
-        result += `${indent}${indent}${doc}\n`;
-      }
+      result += renderDocTreeLines(item.docTree || [], indent + indent, indent);
     }
   }
 

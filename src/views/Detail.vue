@@ -61,6 +61,7 @@
             v-if="currentDoc"
             :content="currentDoc.content"
             :doc-list="request?.docList || []"
+            :doc-tree="request?.docTree || []"
             v-model="currentDocIndex"
             :view-mode="viewMode"
             :workspace="currentWorkspace"
