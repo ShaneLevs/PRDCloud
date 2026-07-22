@@ -729,6 +729,12 @@ onUnmounted(() => {
   // 清理 mermaid 查看器拖动事件
   document.removeEventListener('mousemove', onMermaidDragMove);
   document.removeEventListener('mouseup', onMermaidDragEnd);
+  // 清理标题跳转的布局纠正观察器
+  if (hashSettleObserver) {
+    hashSettleObserver.disconnect();
+    hashSettleObserver = null;
+  }
+  clearTimeout(hashSettleTimer);
   removeScrollListeners();
 });
 
@@ -785,17 +791,61 @@ function fallbackCopyText(text) {
 }
 
 // 页面加载时检测 hash 并滚动到对应标题
+let hashSettleObserver = null;
+let hashSettleTimer = null;
+
 function handleHashScroll() {
   const hash = window.location.hash;
-  if (hash) {
-    const id = hash.substring(1);
-    nextTick(() => {
-      // 等待 web component 渲染完成
-      setTimeout(() => {
-        scrollToHeading(id);
-      }, 800);
-    });
+  if (!hash) return;
+  const id = hash.substring(1);
+
+  nextTick(() => {
+    // 等待 web component 渲染完成
+    setTimeout(() => {
+      scrollToHeading(id);
+      settleScrollToHeading(id);
+    }, 800);
+  });
+}
+
+/**
+ * 首次滚动后，目标标题上方的内容（图片、Mermaid SVG、字体等）仍可能
+ * 异步加载并改变布局高度，把标题"顶"离已滚动到的位置。这就是在开缩放
+ * 或非标准分辨率的（通常渲染更慢的）机器上跳转"差一些"的原因。
+ *
+ * 这里在一段时间窗口内监听正文内容的尺寸变化，一旦布局改变就立即把视图
+ * 重新对齐到目标标题，从而与屏幕缩放 / 分辨率 / 渲染速度完全无关。
+ */
+function settleScrollToHeading(id) {
+  // 清理上一次的纠正逻辑，避免叠加
+  if (hashSettleObserver) {
+    hashSettleObserver.disconnect();
+    hashSettleObserver = null;
   }
+  clearTimeout(hashSettleTimer);
+
+  const cherryRoot = getCherryRoot();
+  if (!cherryRoot || typeof ResizeObserver === 'undefined') return;
+
+  let skipFirst = true;
+  hashSettleObserver = new ResizeObserver(() => {
+    // observe() 时会先触发一次当前尺寸的回调，跳过它以免打断首次平滑滚动
+    if (skipFirst) {
+      skipFirst = false;
+      return;
+    }
+    // 布局变化后立即对齐（不使用平滑动画，避免来回抖动）
+    scrollToHeading(id, 'auto');
+  });
+  hashSettleObserver.observe(cherryRoot);
+
+  // 限定纠正窗口，布局稳定后停止，避免长期占用观察器
+  hashSettleTimer = setTimeout(() => {
+    if (hashSettleObserver) {
+      hashSettleObserver.disconnect();
+      hashSettleObserver = null;
+    }
+  }, 2500);
 }
 
 // 复制 markdown 内容
@@ -1088,8 +1138,8 @@ watch(() => props.content, () => {
   });
 }, { immediate: true });
 
-// 滚动到指定标题
-function scrollToHeading(id) {
+// 滚动到指定标题（behavior 默认平滑；布局纠正时使用 'auto' 立即对齐）
+function scrollToHeading(id, behavior = 'smooth') {
   const cherryRoot = getCherryRoot();
   // 先在 shadow DOM 中查找
   let element = cherryRoot?.querySelector(`#${CSS.escape(id)}`);
@@ -1104,9 +1154,9 @@ function scrollToHeading(id) {
       const containerRect = scrollContainer.getBoundingClientRect();
       const elementRect = element.getBoundingClientRect();
       const scrollTop = scrollContainer.scrollTop + elementRect.top - containerRect.top - 20;
-      scrollContainer.scrollTo({ top: scrollTop, behavior: 'smooth' });
+      scrollContainer.scrollTo({ top: scrollTop, behavior });
     } else {
-      element.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      element.scrollIntoView({ behavior, block: 'start' });
     }
     if (isSplitMode.value) {
       isTocExpanded.value = false;
