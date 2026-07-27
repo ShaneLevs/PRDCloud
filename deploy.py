@@ -19,6 +19,11 @@ SERVER_PASS = "Tiansu12!@"
 SERVER_PATH = "/opt/prdcloud"
 # =======================================
 
+# Docker 运行在 WSL2 Ubuntu 中（已卸载 Docker Desktop）。
+# wsl.exe 会继承当前 Windows 工作目录（D:\PRDCloud → /mnt/d/PRDCloud），
+# 因此 build 上下文和导出文件的相对路径无需改动。
+DOCKER = "wsl -d Ubuntu -- docker"
+
 def step(n, total, msg):
     print(f"\n[{n}/{total}] {msg}")
 
@@ -74,15 +79,21 @@ def main():
     print("  PRD Cloud Deploy")
     print("=" * 40)
 
+    # Preflight: 确认 WSL Ubuntu 中的 Docker 可用
+    if run(DOCKER + ' version --format "WSL Docker OK: server {{.Server.Version}}"', check=False) != 0:
+        print("\nERROR: 无法调用 WSL Ubuntu 中的 Docker。")
+        print("请确认：1) WSL 已安装 Ubuntu 发行版；2) WSL 内已安装并启动 Docker Engine")
+        sys.exit(1)
+
     # Step 1: Build
     step(1, 5, "Building Docker image...")
-    run(f"docker build --pull=false -t {IMAGE_NAME}:{IMAGE_TAG} .")
+    run(f"{DOCKER} build --pull=false -t {IMAGE_NAME}:{IMAGE_TAG} .")
     print("  Done.")
 
     # Step 2: Export
     step(2, 5, "Exporting image...")
     tar_raw = "prdcloud-image.tar"
-    run(f"docker save {IMAGE_NAME}:{IMAGE_TAG} -o {tar_raw}")
+    run(f"{DOCKER} save {IMAGE_NAME}:{IMAGE_TAG} -o {tar_raw}")
     print(f"  Compressing...")
     with open(tar_raw, "rb") as f_in, gzip.open(TAR_FILE, "wb") as f_out:
         while chunk := f_in.read(1024 * 1024):

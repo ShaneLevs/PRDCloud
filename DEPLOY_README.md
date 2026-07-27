@@ -28,7 +28,9 @@ SERVER_PATH = "/opt/prdcloud"
 ## 前置要求
 
 - Windows 系统
-- Docker Desktop 已安装
+- WSL2 + Ubuntu 发行版（`wsl --install -d Ubuntu`），且其中已安装 Docker Engine
+  - 脚本通过 `wsl -d Ubuntu -- docker` 调用 WSL 内的 Docker，Windows 侧无需安装 Docker（不使用 Docker Desktop）
+  - 首次构建需拉取 `node:20-alpine` 基础镜像，WSL 内已配置国内镜像加速（`/etc/docker/daemon.json`）
 - Python 3.x 已安装
 - paramiko 库已安装（`pip install paramiko`）
 
