@@ -8,7 +8,7 @@
           <span>PRD Cloud</span>
         </div>
         <t-dropdown
-          v-if="isAdmin && workspaces.length"
+          v-if="workspaces.length"
           :options="workspaceOptions"
           @click="handleWorkspaceClick"
         >
