@@ -59,13 +59,16 @@
         <div class="panel-content">
           <MarkdownViewer
             v-if="currentDoc"
+            ref="mdViewerRef"
             :content="currentDoc.content"
             :doc-list="request?.docList || []"
             :doc-tree="request?.docTree || []"
+            :prototype-files="request?.prototypeFiles || []"
             v-model="currentDocIndex"
             :view-mode="viewMode"
             :workspace="currentWorkspace"
             :request-id="requestId"
+            @jump-to-prototype="handleJumpToPrototype"
           />
           <t-empty v-else description="暂无文档" />
         </div>
@@ -116,7 +119,7 @@
           </div>
           <!-- 原型查看器 -->
           <div class="prototype-content" :class="{ 'fullscreen': isFullscreen }">
-            <PrototypeViewer :src="prototypeUrl" />
+            <PrototypeViewer :src="prototypeUrl" @loaded="prdLink.markReady()" />
           </div>
         </div>
         <t-empty v-else-if="viewMode !== 'doc'" description="暂无原型" />
@@ -131,6 +134,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { ChevronLeftIcon, FileIcon, DesktopIcon, ViewModuleIcon, ShareIcon, DownloadIcon, LinkIcon } from 'tdesign-icons-vue-next';
 import { MessagePlugin, Tooltip as TTooltip } from 'tdesign-vue-next';
 import { getRequestDetail } from '../api/requests.js';
+import { createPrdLink } from '../lib/prdLink.js';
 import MarkdownViewer from '../components/MarkdownViewer.vue';
 import PrototypeViewer from '../components/PrototypeViewer.vue';
 
@@ -151,6 +155,7 @@ const loading = ref(true);
 const viewMode = ref('split'); // 'doc' | 'prototype' | 'split'
 const isFullscreen = ref(false); // 全屏沉浸模式状态
 const currentDocIndex = ref(0);
+const mdViewerRef = ref(null);
 const currentPrototypePath = ref('');
 const viewModeInitialized = ref(false); // 防止初始化时 watcher 覆盖 URL
 
@@ -191,6 +196,57 @@ const prototypeUrl = computed(() => {
 function handlePrototypeChange(path) {
   currentPrototypePath.value = path;
 }
+
+// ============================================================
+// 文档 ↔ 原型 双向联动
+// ============================================================
+
+/**
+ * 文档 → 原型：点击文档中的联动链接时触发。
+ * 自动切到并排视图；若目标文件与当前文件不同则切换原型文件。
+ * iframe 未就绪时 prdLink.highlight 会自动排队，待 loaded 后刷出。
+ */
+function handleJumpToPrototype({ file, target }) {
+  if (viewMode.value === 'doc') viewMode.value = 'split';
+  if (currentPrototypePath.value !== file) currentPrototypePath.value = file;
+  prdLink.highlight(target);
+}
+
+/**
+ * 原型 → 文档：桥脚本点击标注元素后发来的请求。
+ * 按文件名在 docList 中定位目标文档，自动切换文档并通过 locateLink 定位闪烁。
+ */
+function handleGotoDoc(docName, anchor) {
+  const target = String(docName).split('/').pop();
+  const idx = request.value?.docList?.findIndex(d =>
+    d.name === target || String(d.path || '').split('/').pop() === target
+  );
+  if (idx === -1) return MessagePlugin.error(`文档不存在：${docName}`);
+  if (viewMode.value === 'prototype') viewMode.value = 'split';
+  currentDocIndex.value = idx;
+  // 文档切换后 ChatMarkdown 在 shadow DOM 异步渲染，需要重试定位
+  retryLocate(anchor, currentPrototypeName.value);
+}
+
+/**
+ * 因为 locateLink 需等待新文档在 shadow DOM 中渲染完成，这里轮询重试；
+ * 命中即停，超时（约 1.5s）则提示错误。
+ */
+function retryLocate(anchor, protoFile, attempts = 10) {
+  if (mdViewerRef.value?.locateLink(anchor, protoFile)) return;
+  if (attempts <= 0) return MessagePlugin.warning(`文档中未找到对应链接：${anchor}`);
+  setTimeout(() => retryLocate(anchor, protoFile, attempts - 1), 150);
+}
+
+// 与 iframe 内注入的桥脚本通信（建立于模块作用域，模板可直接引用）
+const prdLink = createPrdLink(
+  () => prototypePanelRef.value?.querySelector('iframe'),
+  (msg) => {
+    if (msg?.type === 'prd.goto-doc') handleGotoDoc(msg.doc, msg.anchor);
+    else if (msg?.type === 'prd.not-found') MessagePlugin.warning(`原型中未找到标注：${msg.target}`);
+    else if (msg?.type === 'prd.ready') prdLink.markReady();
+  }
+);
 
 // 全屏模式切换
 function toggleFullscreen() {
@@ -330,6 +386,8 @@ onMounted(async () => {
 });
 
 onUnmounted(() => {
+  // 解绑联动消息监听，避免路由切换后残留
+  prdLink.dispose?.();
   // 移除键盘事件监听
   document.removeEventListener('keydown', handleKeydown);
   removeScrollListeners();

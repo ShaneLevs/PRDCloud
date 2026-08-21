@@ -4,6 +4,7 @@ import fsStat from 'fs';  // 用于 statSync
 import path from 'path';
 import archiver from 'archiver';
 import { scanRequests, getRequestDetail, getPrototypeFilePath, resolveRequestPath, getAssetFilePath } from '../services/fileScanner.js';
+import { prdBridgeSource } from '../services/prdBridgeSource.js';
 
 // 去除 P- 和 S- 前缀
 function stripPrefix(name) {
@@ -84,7 +85,7 @@ function getMimeType(ext) {
 function injectHistoryFix(html, prefix, workspace, requestId) {
   const injectScript = `<script>!function(){var P="${prefix}",R="${requestId}",W="${workspace}",ps=history.pushState.bind(history),rs=history.replaceState.bind(history);document.cookie="proto_ctx="+encodeURIComponent(R)+"; path=/; SameSite=Lax";document.cookie="ws_ctx="+encodeURIComponent(W)+"; path=/; SameSite=Lax";history.pushState=function(s,t,u){if(u&&typeof u=="string"&&u.indexOf("://")===-1&&u.startsWith("/")&&!u.startsWith(P))u=P+u;return ps(s,t,u)},history.replaceState=function(s,t,u){if(u&&typeof u=="string"&&u.indexOf("://")===-1&&u.startsWith("/")&&!u.startsWith(P))u=P+u;return rs(s,t,u)};var c=0,iv=setInterval(function(){if(++c>500)return clearInterval(iv);try{var a=document.getElementById("app").__vue_app__;a&&a.config.globalProperties.$router&&(clearInterval(iv),a.config.globalProperties.$router.replace("/"))}catch(e){}},10);window.addEventListener("beforeunload",function(){document.cookie="proto_ctx=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT";document.cookie="ws_ctx=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT"})}();</script>`;
   html = html.replace(/(src|href)=(["'])\//g, `$1="${prefix}/`);
-  html = html.replace(/<head>/i, `<head>${injectScript}`);
+  html = html.replace(/<head>/i, `<head>${injectScript}${prdBridgeSource}`);
   return html;
 }
 

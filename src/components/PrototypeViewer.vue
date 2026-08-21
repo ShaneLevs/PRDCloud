@@ -7,6 +7,7 @@
       frameborder="0"
       class="prototype-frame"
       sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
+      @load="emit('loaded')"
     ></iframe>
     <div v-else class="no-prototype">
       <t-empty description="暂无原型" />
@@ -23,6 +24,8 @@ defineProps({
     default: ''
   }
 });
+
+const emit = defineEmits(['loaded']);
 
 onUnmounted(() => {
   document.cookie = 'proto_ctx=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT';

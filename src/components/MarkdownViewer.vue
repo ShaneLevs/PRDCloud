@@ -255,10 +255,14 @@ const props = defineProps({
   requestId: {
     type: String,
     default: ''
+  },
+  prototypeFiles: {
+    type: Array,
+    default: () => []
   }
 });
 
-const emit = defineEmits(['update:modelValue', 'change']);
+const emit = defineEmits(['update:modelValue', 'change', 'jumpToPrototype']);
 
 const contentRef = ref(null);
 const tocSidebarRef = ref(null);
@@ -524,6 +528,124 @@ function setupImageLightbox() {
     img.addEventListener('click', () => {
       openLightbox(img.src);
     });
+  });
+}
+
+/**
+ * 解析文档内可能的“原型联动链接”（href 形如 “原型文件名.html#标识符”）。
+ * 仅当 path basename 命中当前需求的 prototypeFiles 时才视为联动链接，
+ * 否则返回 null，保持普通链接行为。
+ */
+function parsePrdLink(href, prototypeFiles) {
+  if (!href || href.indexOf('#') === -1) return null;
+  const hashIdx = href.indexOf('#');
+  const hrefPath = href.slice(0, hashIdx);
+  const fragment = href.slice(hashIdx + 1);
+  const base = hrefPath.split('/').pop(); // basename
+
+  const hit = (prototypeFiles || []).find(f => {
+    const name = (f?.name || '');
+    const fpath = (f?.path || '');
+    return name === base || fpath.endsWith('/' + base);
+  });
+  if (!hit) return null;
+
+  let target;
+  try {
+    target = decodeURIComponent(fragment);
+  } catch (e) {
+    target = fragment;
+  }
+  return { file: hit.path || hit.name, target };
+}
+
+/**
+ * 向 ChatMarkdown shadow DOM 注入文档侧高亮样式（shadow root 无法被 scoped :deep 穿透）。
+ * shadowRoot 在切换文档时会重建，因此每次内容变化需重新注入。
+ */
+function injectPrdDocStyle() {
+  const tchat = contentRef.value?.querySelector('t-chat-md-content');
+  if (!tchat?.shadowRoot) return;
+  if (tchat.shadowRoot.getElementById('prd-doc-flash-styles')) return;
+  const styleEl = document.createElement('style');
+  styleEl.id = 'prd-doc-flash-styles';
+  styleEl.textContent = `
+    .prd-doc-flash { animation: prd-doc-flash 1.5s ease 2; border-radius: 3px; }
+    @keyframes prd-doc-flash {
+      0%, 100% { background: transparent; }
+      50% { background: rgba(79,70,229,.25); }
+    }
+    a.prd-doc-flash { outline: 1px solid rgba(79,70,229,.6) !important; outline-offset: 2px; }
+
+    /* 原型联动链接：tag / 按钮样式 */
+    a.prd-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 1px 10px !important;
+      border: 1px solid rgba(79,70,229,.35);
+      border-radius: 999px;
+      background: rgba(79,70,229,.08);
+      color: #4f46e5 !important;
+      font-size: .92em;
+      line-height: 1.7;
+      white-space: nowrap;
+      vertical-align: baseline;
+      text-decoration: none !important;
+      transition: background .2s, border-color .2s, box-shadow .2s;
+    }
+    a.prd-link:hover {
+      background: rgba(79,70,229,.14);
+      border-color: #4f46e5;
+      box-shadow: 0 2px 8px rgba(79,70,229,.2);
+      text-decoration: none !important;
+    }
+    a.prd-link::before {
+      content: '⚡';
+      font-size: .9em;
+      line-height: 1;
+    }
+  `;
+  tchat.shadowRoot.appendChild(styleEl);
+}
+
+/**
+ * 给 shadow DOM 中的原型联动链接加 .prd-link 类（tag/按钮样式）。
+ * 幂等：classList.add 重复调用无副作用，内容变化时可反复调用。
+ */
+function markPrdLinks() {
+  const cherryRoot = getCherryRoot();
+  if (!cherryRoot) return;
+  injectPrdDocStyle();
+  cherryRoot.querySelectorAll('a[href]').forEach((a) => {
+    if (parsePrdLink(a.getAttribute('href'), props.prototypeFiles)) {
+      a.classList.add('prd-link');
+    }
+  });
+}
+
+/**
+ * 在 ChatMarkdown shadow DOM 上做点击委托，拦截原型联动链接。
+ * shadowRoot 在切换文档时会重建（web component 重新挂载），故每次内容变化都需重新绑定；
+ * 用 __prdBound 标记防止对同一 shadowRoot 重复绑定。
+ */
+function bindPrdLinks() {
+  const tchat = contentRef.value?.querySelector('t-chat-md-content');
+  if (!tchat?.shadowRoot) return;
+  if (tchat.shadowRoot.__prdBound) return;
+  tchat.shadowRoot.__prdBound = true;
+
+  injectPrdDocStyle();
+  markPrdLinks();
+
+  tchat.shadowRoot.addEventListener('click', (e) => {
+    const path = (typeof e.composedPath === 'function' && e.composedPath()) || [];
+    const link = path.find(n => n?.tagName === 'A' && typeof n.getAttribute === 'function' && n.getAttribute('href'));
+    if (!link) return;
+    const parsed = parsePrdLink(link.getAttribute('href'), props.prototypeFiles);
+    if (!parsed) return;
+    e.preventDefault();
+    emit('jumpToPrototype', parsed);
   });
 }
 
@@ -1010,6 +1132,8 @@ onMounted(() => {
     bindCopyButtons();
     wrapMermaidDiagrams();
     setupImageLightbox();
+    bindPrdLinks();
+    markPrdLinks();
     setupContentMermaidObserver();
   }, 600);
   // 滚动条显示/隐藏
@@ -1133,6 +1257,8 @@ watch(() => props.content, () => {
       bindCopyButtons();
       setupImageLightbox();
       wrapMermaidDiagrams();
+      bindPrdLinks();
+      markPrdLinks();
       setupContentMermaidObserver();
     }, 300);
   });
@@ -1163,6 +1289,63 @@ function scrollToHeading(id, behavior = 'smooth') {
     }
   }
 }
+
+/**
+ * 反向定位：在 Shadow DOM 中查找 fragment 与 anchor 相等的联动链接，滚动并闪烁。
+ * 第一轮优先命中与 protoFile 同文件的链接（仅当传入 protoFile 时）；
+ * 第二轮放宽到任意文件的命中链接。找到返回 true，否则返回 false。
+ */
+function locateLink(anchor, protoFile) {
+  const cherryRoot = getCherryRoot();
+  if (!cherryRoot) return false;
+
+  injectPrdDocStyle();
+
+  const links = cherryRoot.querySelectorAll('a[href]');
+  const wantedProtoBase = protoFile ? String(protoFile).split('/').pop() : '';
+  const candidates = [];
+
+  links.forEach((link) => {
+    const href = link.getAttribute('href') || '';
+    const fidx = href.indexOf('#');
+    if (fidx === -1) return;
+    let frag;
+    try {
+      frag = decodeURIComponent(href.slice(fidx + 1));
+    } catch (e) {
+      frag = href.slice(fidx + 1);
+    }
+    if (frag !== anchor) return;
+    const base = href.slice(0, fidx).split('/').pop();
+    candidates.push({ link, base });
+  });
+
+  // 第一轮：优先同文件；第二轮：放宽任意
+  let target = wantedProtoBase
+    ? candidates.find(c => c.base === wantedProtoBase)
+    : null;
+  if (!target) target = candidates[0];
+  if (!target) return false;
+
+  const el = target.link;
+  const scrollContainer = contentRef.value;
+  if (scrollContainer) {
+    try {
+      const containerRect = scrollContainer.getBoundingClientRect();
+      const elementRect = el.getBoundingClientRect();
+      const scrollTop = scrollContainer.scrollTop + elementRect.top - containerRect.top - 20;
+      scrollContainer.scrollTo({ top: scrollTop, behavior: 'smooth' });
+    } catch (ee) { /* 忽略滚动异常 */ }
+  } else {
+    try { el.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (ee) { /* noop */ }
+  }
+
+  el.classList.add('prd-doc-flash');
+  setTimeout(() => el.classList.remove('prd-doc-flash'), 2000);
+  return true;
+}
+
+defineExpose({ locateLink });
 </script>
 
 <style scoped>
