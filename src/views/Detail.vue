@@ -232,10 +232,16 @@ function handleGotoDoc(docName, anchor) {
  * 因为 locateLink 需等待新文档在 shadow DOM 中渲染完成，这里轮询重试；
  * 命中即停，超时（约 1.5s）则提示错误。
  */
-function retryLocate(anchor, protoFile, attempts = 10) {
+function retryLocate(anchor, protoFile, attempts = 10, leading = true) {
+  // 首次定位延迟 ~250ms：文档切换后 ChatMarkdown 需要重新渲染，
+  // 立即查询会命中切换前的旧树，导致滚动位置错误
+  if (leading) {
+    setTimeout(() => retryLocate(anchor, protoFile, attempts, false), 250);
+    return;
+  }
   if (mdViewerRef.value?.locateLink(anchor, protoFile)) return;
   if (attempts <= 0) return MessagePlugin.warning(`文档中未找到对应链接：${anchor}`);
-  setTimeout(() => retryLocate(anchor, protoFile, attempts - 1), 150);
+  setTimeout(() => retryLocate(anchor, protoFile, attempts - 1, false), 150);
 }
 
 // 与 iframe 内注入的桥脚本通信（建立于模块作用域，模板可直接引用）

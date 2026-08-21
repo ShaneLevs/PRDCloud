@@ -182,9 +182,9 @@
 </template>
 
 <script setup>
-import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue';
+import { ref, computed, watch, nextTick, onMounted, onUnmounted, createVNode, render } from 'vue';
 import { ChatMarkdown } from '@tdesign-vue-next/chat';
-import { ChevronDownIcon, ChevronRightIcon, FileCopyIcon, CheckCircleIcon, LinkIcon, FolderIcon, FileIcon } from 'tdesign-icons-vue-next';
+import { ChevronDownIcon, ChevronRightIcon, FileCopyIcon, CheckCircleIcon, LinkIcon, FolderIcon, FileIcon, JumpIcon } from 'tdesign-icons-vue-next';
 import { MessagePlugin } from 'tdesign-vue-next';
 import { Transformer } from 'markmap-lib';
 import { Markmap } from 'markmap-view';
@@ -272,7 +272,35 @@ let scrollTimer = null;
  * 自定义代码块渲染器
  * 使用 highlight.js 进行语法高亮，提供复制按钮、语言标签
  */
+/** HTML 转义（把源码安全放进 <code>） */
+function escapeHtml(str) {
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+/** HTML 代码块 → 直接渲染预览（自动为预览视图），高度自适应，可切换源码 */
+function htmlPreviewRenderer(code, sign) {
+  const blockId = `hp-${sign.slice(0, 8)}`;
+  return `
+    <div class="prd-html-preview" data-block="${blockId}" style="margin:16px 0;border:1px solid #e1e4e8;border-radius:8px;overflow:hidden;">
+      <div class="prd-html-preview-bar" style="display:flex;justify-content:space-between;align-items:center;padding:8px 16px;background:#f6f8fa;border-bottom:1px solid #e1e4e8;">
+        <span style="font-weight:600;font-size:12px;color:#57606a;">HTML 预览</span>
+        <button class="prd-html-toggle" data-block="${blockId}" style="background:none;border:1px solid #d0d7de;border-radius:6px;padding:2px 10px;font-size:12px;color:#57606a;cursor:pointer;font-family:inherit;">查看源码</button>
+      </div>
+      <div class="prd-html-preview-body" data-block="${blockId}" style="background:#fff;"></div>
+      <pre class="prd-html-source" data-block="${blockId}" style="display:none;margin:0;padding:16px;overflow:auto;background:#fff;max-height:320px;"><code style="font-family:'Consolas','Monaco','Menlo',monospace;font-size:13px;color:#24292f;white-space:pre-wrap;word-break:break-word;">${escapeHtml(code)}</code></pre>
+    </div>`;
+}
+
 function customCodeBlockRenderer(code, sign, cherry, lang) {
+  // HTML 代码块：直接渲染预览（自动为预览视图），高度自适应
+  if (lang === 'html') {
+    return htmlPreviewRenderer(code, sign);
+  }
+
   // 高亮代码
   let highlighted = '';
   try {
@@ -577,49 +605,78 @@ function injectPrdDocStyle() {
     }
     a.prd-doc-flash { outline: 1px solid rgba(79,70,229,.6) !important; outline-offset: 2px; }
 
-    /* 原型联动链接：tag / 按钮样式 */
+    /* 原型联动链接：tag / 按钮样式（圆角矩形 + TDesign 跳转图标） */
     a.prd-link {
       display: inline-flex;
       align-items: center;
-      gap: 4px;
-      padding: 1px 10px !important;
-      border: 1px solid rgba(79,70,229,.35);
-      border-radius: 999px;
-      background: rgba(79,70,229,.08);
-      color: #4f46e5 !important;
+      padding: 1px 12px !important;
+      border-radius: 6px;
+      background: #2e59a7;
+      color: #fff !important;
       font-size: .92em;
-      line-height: 1.7;
+      line-height: 1.8;
       white-space: nowrap;
       vertical-align: baseline;
       text-decoration: none !important;
-      transition: background .2s, border-color .2s, box-shadow .2s;
+      transition: background .2s;
     }
     a.prd-link:hover {
-      background: rgba(79,70,229,.14);
-      border-color: #4f46e5;
-      box-shadow: 0 2px 8px rgba(79,70,229,.2);
+      background: #275091;
       text-decoration: none !important;
     }
-    a.prd-link::before {
-      content: '⚡';
-      font-size: .9em;
-      line-height: 1;
+    a.prd-link svg {
+      width: 1em;
+      height: 1em;
+      margin-right: 4px;
+      flex-shrink: 0;
     }
   `;
   tchat.shadowRoot.appendChild(styleEl);
 }
 
 /**
- * 给 shadow DOM 中的原型联动链接加 .prd-link 类（tag/按钮样式）。
- * 幂等：classList.add 重复调用无副作用，内容变化时可反复调用。
+ * 给 shadow DOM 中的联动链接加 .prd-link 类（tag/按钮样式），样式统一。
+ * 指向原型中不存在文件的链接同样渲染为 tag，但记录缺失标记（点击时提示）。
  */
+let prdLinkIconSvg = '';
+
+/** 渲染一次 TDesign 跳转图标，取内联 SVG（插入 shadow DOM 内的链接中使用） */
+function getPrdLinkIconSvg() {
+  if (prdLinkIconSvg) return prdLinkIconSvg;
+  try {
+    const container = document.createElement('div');
+    render(createVNode(JumpIcon), container);
+    prdLinkIconSvg = container.innerHTML;
+  } catch (e) {
+    prdLinkIconSvg = '';
+  }
+  return prdLinkIconSvg;
+}
+
 function markPrdLinks() {
   const cherryRoot = getCherryRoot();
   if (!cherryRoot) return;
   injectPrdDocStyle();
+  const files = props.prototypeFiles || [];
+  const iconSvg = getPrdLinkIconSvg();
   cherryRoot.querySelectorAll('a[href]').forEach((a) => {
-    if (parsePrdLink(a.getAttribute('href'), props.prototypeFiles)) {
-      a.classList.add('prd-link');
+    const href = a.getAttribute('href') || '';
+    const fidx = href.indexOf('#');
+    if (fidx <= 0) return; // 无 # 或内部锚点（#标题）不处理
+    const base = href.slice(0, fidx).split('/').pop();
+    if (!base.toLowerCase().endsWith('.html')) return; // 非原型链接
+    // 统一渲染为联动 tag 样式（含跳转图标）
+    a.classList.add('prd-link');
+    if (iconSvg && !a.querySelector('svg')) {
+      a.insertAdjacentHTML('afterbegin', iconSvg);
+    }
+    // 指向不存在的原型文件：仅记录缺失标记，点击时提示
+    const hit = files.some(f => f.name === base || (f.path || '').endsWith('/' + base));
+    if (!hit) {
+      a.dataset.prdMissing = '1';
+      let name = base;
+      try { name = decodeURIComponent(base); } catch (e) { /* 保留原样 */ }
+      a.title = `未找到原型文件：${name}`;
     }
   });
 }
@@ -643,9 +700,95 @@ function bindPrdLinks() {
     const link = path.find(n => n?.tagName === 'A' && typeof n.getAttribute === 'function' && n.getAttribute('href'));
     if (!link) return;
     const parsed = parsePrdLink(link.getAttribute('href'), props.prototypeFiles);
-    if (!parsed) return;
-    e.preventDefault();
-    emit('jumpToPrototype', parsed);
+    if (parsed) {
+      e.preventDefault();
+      emit('jumpToPrototype', parsed);
+      return;
+    }
+    // 指向不存在原型文件的链接：样式统一，但点击时提示（避免跳 404）
+    if (link.dataset?.prdMissing) {
+      e.preventDefault();
+      let name = link.getAttribute('href').split('#')[0].split('/').pop();
+      try { name = decodeURIComponent(name); } catch (err) { /* 保留原样 */ }
+      MessagePlugin.warning(`未找到原型文件：${name}`);
+    }
+  });
+}
+
+/** 注入预览 iframe 内部的自动高度脚本（观察自身尺寸变化，向父页面上报高度） */
+const PRD_HTML_HEIGHT_SCRIPT = [
+  '(function(){',
+  'function send(){var h=0;try{h=document.documentElement.scrollHeight||document.body.scrollHeight||0;}catch(e){}',
+  'try{if(h>0)parent.postMessage({type:"prd-html-height",height:h},"*");}catch(e){}}',
+  'send();',
+  'if(typeof ResizeObserver!=="undefined"){try{new ResizeObserver(send).observe(document.documentElement);}catch(e){}}',
+  'var n=0,t=setInterval(function(){send();if(++n>=20)clearInterval(t);},400);',
+  '})();'
+].join('\n');
+
+/** 已创建的 HTML 预览 iframe（shadow DOM 内 document 查询不到，需手动跟踪） */
+const htmlPreviewFrames = new Set();
+
+/** 父页面接收 iframe 上报的高度并应用（自适应高度） */
+function onPrdHtmlHeightMessage(e) {
+  const d = e.data;
+  if (!d || d.type !== 'prd-html-height' || typeof d.height !== 'number' || d.height <= 0) return;
+  htmlPreviewFrames.forEach((iframe) => {
+    try {
+      if (iframe.isConnected && iframe.contentWindow === e.source) {
+        iframe.style.height = d.height + 'px';
+      }
+    } catch (err) { /* 忽略 */ }
+  });
+}
+
+/** 为 HTML 代码块的预览容器创建自适应 iframe + 源码切换 */
+function setupHtmlPreviews() {
+  const cherryRoot = getCherryRoot();
+  if (!cherryRoot) return;
+  cherryRoot.querySelectorAll('.prd-html-preview').forEach((block) => {
+    if (block.dataset.bound) return;
+    block.dataset.bound = '1';
+
+    const body = block.querySelector('.prd-html-preview-body');
+    const srcCode = block.querySelector('.prd-html-source code');
+    const code = srcCode?.textContent || '';
+
+    const iframe = document.createElement('iframe');
+    // 与 PrototypeViewer 一致：内部 PRD 内容可信，需同源以注入自适应高度脚本
+    iframe.setAttribute('sandbox', 'allow-scripts allow-same-origin');
+    iframe.setAttribute('data-prd-html', '1');
+    htmlPreviewFrames.add(iframe);
+    iframe.style.cssText = 'width:100%;border:none;display:block;background:#fff;';
+    body.appendChild(iframe);
+    iframe.srcdoc = code;
+
+    iframe.addEventListener('load', () => {
+      try {
+        const doc = iframe.contentDocument;
+        // 片段类 HTML 默认 body margin 8px，仅在无作者样式时归零
+        try {
+          if (doc?.defaultView?.getComputedStyle(doc.body)?.margin === '8px') {
+            const st = doc.createElement('style');
+            st.textContent = 'body{margin:0;}';
+            doc.head.appendChild(st);
+          }
+        } catch (e) { /* 忽略 */ }
+        const s = doc.createElement('script');
+        s.textContent = PRD_HTML_HEIGHT_SCRIPT;
+        (doc.body || doc.documentElement).appendChild(s);
+      } catch (e) { /* 忽略 */ }
+    });
+
+    // 源码 / 预览切换
+    const srcEl = block.querySelector('.prd-html-source');
+    const toggle = block.querySelector('.prd-html-toggle');
+    toggle?.addEventListener('click', () => {
+      const showSource = srcEl.style.display === 'none' || srcEl.style.display === '';
+      body.style.display = showSource ? 'none' : 'block';
+      srcEl.style.display = showSource ? 'block' : 'none';
+      toggle.textContent = showSource ? '返回预览' : '查看源码';
+    });
   });
 }
 
@@ -857,6 +1000,14 @@ onUnmounted(() => {
     hashSettleObserver = null;
   }
   clearTimeout(hashSettleTimer);
+  // 清理联动定位的布局纠正观察器
+  if (prdSettleObserver) {
+    prdSettleObserver.disconnect();
+    prdSettleObserver = null;
+  }
+  clearTimeout(prdSettleTimer);
+  // HTML 预览 iframe 高度上报监听
+  window.removeEventListener('message', onPrdHtmlHeightMessage);
   removeScrollListeners();
 });
 
@@ -1126,6 +1277,8 @@ onMounted(() => {
   }
   handleHashScroll();
   autoMindmapForDoc(props.modelValue);
+  // HTML 预览 iframe 高度上报监听
+  window.addEventListener('message', onPrdHtmlHeightMessage);
   // 延迟等待 web component 渲染完成
   setTimeout(() => {
     toc.value = extractTocFromDOM();
@@ -1134,6 +1287,7 @@ onMounted(() => {
     setupImageLightbox();
     bindPrdLinks();
     markPrdLinks();
+    setupHtmlPreviews();
     setupContentMermaidObserver();
   }, 600);
   // 滚动条显示/隐藏
@@ -1232,6 +1386,9 @@ function setupContentMermaidObserver() {
     clearTimeout(debounceTimer);
     debounceTimer = setTimeout(() => {
       wrapMermaidDiagrams();
+      // 长文档 / 异步渲染时，部分链接可能延迟插入 DOM，这里兜底重新打标
+      markPrdLinks();
+      setupHtmlPreviews();
     }, 200);
   });
   contentMermaidObserver.observe(cherryRoot, {
@@ -1243,6 +1400,11 @@ function setupContentMermaidObserver() {
 watch(() => props.content, () => {
   // 切换文档时立即断开旧 observer 并清理残留的 mermaid-block，
   // 防止旧文档的 Mermaid 图表出现在新文档预览顶部
+  if (prdSettleObserver) {
+    prdSettleObserver.disconnect();
+    prdSettleObserver = null;
+  }
+  clearTimeout(prdSettleTimer);
   if (contentMermaidObserver) {
     contentMermaidObserver.disconnect();
     contentMermaidObserver = null;
@@ -1259,6 +1421,7 @@ watch(() => props.content, () => {
       wrapMermaidDiagrams();
       bindPrdLinks();
       markPrdLinks();
+      setupHtmlPreviews();
       setupContentMermaidObserver();
     }, 300);
   });
@@ -1296,10 +1459,12 @@ function scrollToHeading(id, behavior = 'smooth') {
  * 第二轮放宽到任意文件的命中链接。找到返回 true，否则返回 false。
  */
 function locateLink(anchor, protoFile) {
+  const tchat = contentRef.value?.querySelector('t-chat-md-content');
   const cherryRoot = getCherryRoot();
   if (!cherryRoot) return false;
 
   injectPrdDocStyle();
+  markPrdLinks();
 
   const links = cherryRoot.querySelectorAll('a[href]');
   const wantedProtoBase = protoFile ? String(protoFile).split('/').pop() : '';
@@ -1328,21 +1493,56 @@ function locateLink(anchor, protoFile) {
   if (!target) return false;
 
   const el = target.link;
-  const scrollContainer = contentRef.value;
-  if (scrollContainer) {
-    try {
-      const containerRect = scrollContainer.getBoundingClientRect();
-      const elementRect = el.getBoundingClientRect();
-      const scrollTop = scrollContainer.scrollTop + elementRect.top - containerRect.top - 20;
-      scrollContainer.scrollTo({ top: scrollTop, behavior: 'smooth' });
-    } catch (ee) { /* 忽略滚动异常 */ }
-  } else {
-    try { el.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (ee) { /* noop */ }
-  }
+  // 防陈旧树：链接必须属于当前渲染的 chat 元素（文档切换的过渡期可能短暂命中旧树）
+  try {
+    const host = el.getRootNode ? el.getRootNode().host : null;
+    if (host && tchat && host !== tchat) return false;
+  } catch (e) { /* 忽略，继续滚动 */ }
+
+  centerPrdLink(el, 'smooth');
+  settlePrdScroll(el);
 
   el.classList.add('prd-doc-flash');
   setTimeout(() => el.classList.remove('prd-doc-flash'), 2000);
   return true;
+}
+
+/** 联动定位：把目标链接滚动到查看器垂直居中 */
+function centerPrdLink(el, behavior = 'smooth') {
+  const scrollContainer = contentRef.value;
+  if (!scrollContainer) return;
+  try {
+    const containerRect = scrollContainer.getBoundingClientRect();
+    const elementRect = el.getBoundingClientRect();
+    const scrollTop = scrollContainer.scrollTop + elementRect.top - containerRect.top - (containerRect.height - elementRect.height) / 2;
+    scrollContainer.scrollTo({ top: Math.max(0, scrollTop), behavior });
+  } catch (e) { /* 忽略滚动异常 */ }
+}
+
+let prdSettleObserver = null;
+let prdSettleTimer = null;
+
+/**
+ * 滚动后目标链接上方的内容（图片、Mermaid 等）可能异步加载并改变布局高度，
+ * 在一段时间窗口内监听布局变化并重新居中，保证最终停留在目标位置。
+ */
+function settlePrdScroll(el) {
+  if (prdSettleObserver) { prdSettleObserver.disconnect(); prdSettleObserver = null; }
+  clearTimeout(prdSettleTimer);
+
+  const cherryRoot = getCherryRoot();
+  if (!cherryRoot || typeof ResizeObserver === 'undefined') return;
+
+  let skipFirst = true;
+  prdSettleObserver = new ResizeObserver(() => {
+    if (skipFirst) { skipFirst = false; return; }
+    centerPrdLink(el, 'auto');
+  });
+  prdSettleObserver.observe(cherryRoot);
+
+  prdSettleTimer = setTimeout(() => {
+    if (prdSettleObserver) { prdSettleObserver.disconnect(); prdSettleObserver = null; }
+  }, 2500);
 }
 
 defineExpose({ locateLink });
