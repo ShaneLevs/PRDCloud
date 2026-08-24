@@ -22,6 +22,7 @@ router.get('/', async (req, res) => {
   try {
     const workspace = req.workspace;
     const result = await scanRequests(workspace);
+    res.set('Cache-Control', 'no-cache');
     res.json(result);
   } catch (error) {
     res.status(500).json({ error: error.message });
@@ -94,12 +95,16 @@ async function servePrototypeHtml(res, workspace, requestId, prototypeBase) {
   const content = await fs.readFile(indexPath, 'utf8');
   const prefix = `/api/${workspace}/requests/prototype/${requestId}/原型`;
   res.set('Content-Type', 'text/html');
+  // 禁止浏览器缓存，保证刷新按钮能取到最新内容（ETag 仍会 304 复用）
+  res.set('Cache-Control', 'no-cache');
   res.send(injectHistoryFix(content, prefix, workspace, requestId));
 }
 
 async function servePrototypeFile(res, resolvedFullPath, workspace, requestId, filePath) {
   const ext = path.extname(filePath).toLowerCase();
   res.set('Content-Type', getMimeType(ext));
+  // 禁止浏览器缓存，保证刷新按钮能取到最新内容（ETag 仍会 304 复用）
+  res.set('Cache-Control', 'no-cache');
 
   if (ext === '.html') {
     const content = await fs.readFile(resolvedFullPath, 'utf8');
@@ -172,6 +177,7 @@ router.get('/assets/*', async (req, res) => {
       '.ico': 'image/x-icon'
     };
     res.set('Content-Type', mimeTypes[ext] || 'application/octet-stream');
+    res.set('Cache-Control', 'no-cache');
     res.sendFile(filePath);
   } catch (error) {
     res.status(404).json({ error: error.message || '文件不存在' });
@@ -230,6 +236,7 @@ router.get('/*', async (req, res) => {
     // 使用 * 通配符捕获整个路径
     const id = decodeURIComponent(req.params[0]);
     const detail = await getRequestDetail(workspace, id);
+    res.set('Cache-Control', 'no-cache');
     res.json(detail);
   } catch (error) {
     res.status(404).json({ error: error.message });

@@ -69,6 +69,7 @@
             :workspace="currentWorkspace"
             :request-id="requestId"
             @jump-to-prototype="handleJumpToPrototype"
+            @refresh="refreshDocs"
           />
           <t-empty v-else description="暂无文档" />
         </div>
@@ -104,6 +105,12 @@
                 {{ file.name }}
               </t-radio-button>
             </t-radio-group>
+            <!-- 刷新原型按钮 -->
+            <TTooltip content="刷新原型" placement="top">
+              <t-button class="refresh-proto" variant="outline" size="small" @click="refreshPrototype">
+                <template #icon><RefreshIcon /></template>
+              </t-button>
+            </TTooltip>
             <!-- 全屏按钮 -->
             <TTooltip content="全屏预览" placement="top">
               <t-button class="fullscreen-toggle" variant="outline" size="small" @click="toggleFullscreen">
@@ -119,7 +126,7 @@
           </div>
           <!-- 原型查看器 -->
           <div class="prototype-content" :class="{ 'fullscreen': isFullscreen }">
-            <PrototypeViewer :src="prototypeUrl" @loaded="prdLink.markReady()" />
+            <PrototypeViewer :src="prototypeUrl" :reload-key="prototypeRefreshKey" @loaded="prdLink.markReady()" />
           </div>
         </div>
         <t-empty v-else-if="viewMode !== 'doc'" description="暂无原型" />
@@ -131,7 +138,7 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { ChevronLeftIcon, FileIcon, DesktopIcon, ViewModuleIcon, ShareIcon, DownloadIcon, LinkIcon } from 'tdesign-icons-vue-next';
+import { ChevronLeftIcon, FileIcon, DesktopIcon, ViewModuleIcon, ShareIcon, DownloadIcon, LinkIcon, RefreshIcon } from 'tdesign-icons-vue-next';
 import { MessagePlugin, Tooltip as TTooltip } from 'tdesign-vue-next';
 import { getRequestDetail } from '../api/requests.js';
 import { createPrdLink } from '../lib/prdLink.js';
@@ -157,6 +164,7 @@ const isFullscreen = ref(false); // 全屏沉浸模式状态
 const currentDocIndex = ref(0);
 const mdViewerRef = ref(null);
 const currentPrototypePath = ref('');
+const prototypeRefreshKey = ref(0); // 刷新原型时自增，驱动 iframe 重建
 const viewModeInitialized = ref(false); // 防止初始化时 watcher 覆盖 URL
 
 const currentWorkspace = computed(() => decodeURIComponent(route.params.workspace || ''));
@@ -195,6 +203,27 @@ const prototypeUrl = computed(() => {
 
 function handlePrototypeChange(path) {
   currentPrototypePath.value = path;
+}
+
+// 刷新原型：自增 reloadKey 重建 iframe，强制重新加载原型文件
+function refreshPrototype() {
+  prototypeRefreshKey.value += 1;
+}
+
+// 刷新文档：重新拉取需求详情，更新 Markdown 内容（保留当前选中的文档）
+async function refreshDocs() {
+  try {
+    const detail = await getRequestDetail(currentWorkspace.value, route.params.path);
+    const oldIndex = currentDocIndex.value;
+    request.value = detail;
+    if (detail?.docList?.length) {
+      currentDocIndex.value = Math.min(oldIndex, detail.docList.length - 1);
+    }
+    MessagePlugin.success('文档已刷新');
+  } catch (error) {
+    console.error(error);
+    MessagePlugin.error('文档刷新失败');
+  }
 }
 
 // ============================================================

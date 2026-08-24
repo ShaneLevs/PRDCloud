@@ -79,6 +79,17 @@
     <div class="markdown-content-wrapper">
       <!-- 复制按钮 -->
       <div class="copy-btn-wrapper" v-if="content">
+        <t-tooltip content="刷新文档" placement="top">
+          <t-button
+            class="copy-btn"
+            variant="text"
+            @click="emit('refresh')"
+          >
+            <template #icon>
+              <RefreshIcon />
+            </template>
+          </t-button>
+        </t-tooltip>
         <t-tooltip content="思维导图" placement="top">
           <t-button
             class="copy-btn"
@@ -184,7 +195,7 @@
 <script setup>
 import { ref, computed, watch, nextTick, onMounted, onUnmounted, createVNode, render } from 'vue';
 import { ChatMarkdown } from '@tdesign-vue-next/chat';
-import { ChevronDownIcon, ChevronRightIcon, FileCopyIcon, CheckCircleIcon, LinkIcon, FolderIcon, FileIcon, JumpIcon } from 'tdesign-icons-vue-next';
+import { ChevronDownIcon, ChevronRightIcon, FileCopyIcon, CheckCircleIcon, LinkIcon, FolderIcon, FileIcon, JumpIcon, RefreshIcon } from 'tdesign-icons-vue-next';
 import { MessagePlugin } from 'tdesign-vue-next';
 import { Transformer } from 'markmap-lib';
 import { Markmap } from 'markmap-view';
@@ -262,7 +273,7 @@ const props = defineProps({
   }
 });
 
-const emit = defineEmits(['update:modelValue', 'change', 'jumpToPrototype']);
+const emit = defineEmits(['update:modelValue', 'change', 'jumpToPrototype', 'refresh']);
 
 const contentRef = ref(null);
 const tocSidebarRef = ref(null);

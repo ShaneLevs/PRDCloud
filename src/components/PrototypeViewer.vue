@@ -3,7 +3,7 @@
     <iframe
       v-if="src"
       :src="src"
-      :key="src"
+      :key="src + ':' + reloadKey"
       frameborder="0"
       class="prototype-frame"
       sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
@@ -22,6 +22,10 @@ defineProps({
   src: {
     type: String,
     default: ''
+  },
+  reloadKey: {
+    type: Number,
+    default: 0
   }
 });
 
