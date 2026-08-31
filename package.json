@@ -22,7 +22,7 @@
     "mermaid": "^10.9.8",
     "multer": "^2.2.0",
     "pinyin": "^4.0.0",
-    "tdesign-icons-vue-next": "^0.3.0",
+    "tdesign-icons-vue-next": "^0.4.11",
     "tdesign-vue-next": "^1.20.5",
     "vue": "^3.3.4",
     "vue-router": "^4.2.4",
