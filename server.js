@@ -166,7 +166,7 @@ if (isProduction) {
   app.use(express.static(path.join(__dirname, 'dist')));
 
   // SPA fallback：排除 API 和 MCP 路径
-  app.get('*', (req, res) => {
+  app.get('/*splat', (req, res) => {
     if (req.path.startsWith('/api/') || req.path.startsWith('/mcp/')) {
       return res.status(404).json({ error: 'Not found' });
     }

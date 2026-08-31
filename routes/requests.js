@@ -2,7 +2,7 @@ import express from 'express';
 import fs from 'fs/promises';
 import fsStat from 'fs';  // 用于 statSync
 import path from 'path';
-import archiver from 'archiver';
+import { ZipArchive } from 'archiver';
 import { scanRequests, getRequestDetail, getPrototypeFilePath, resolveRequestPath, getAssetFilePath } from '../services/fileScanner.js';
 import { prdBridgeSource } from '../services/prdBridgeSource.js';
 
@@ -30,10 +30,10 @@ router.get('/', async (req, res) => {
 });
 
 // GET /prototype/* - 获取原型文件（必须放在 /* 之前）
-router.get('/prototype/*', async (req, res) => {
+router.get('/prototype/*splat', async (req, res) => {
   try {
     const workspace = req.workspace;
-    const fullPath = decodeURIComponent(req.params[0]);
+    const fullPath = decodeURIComponent(req.params.splat.join('/'));
 
     // 路径格式: P-项目/S-需求/原型/文件.html 或 S-需求/原型/文件.html
     const prototypeIndex = fullPath.indexOf('/原型/');
@@ -117,10 +117,10 @@ async function servePrototypeFile(res, resolvedFullPath, workspace, requestId, f
 }
 
 // GET /assets/* - 获取需求文件夹中的静态资源（图片等）
-router.get('/assets/*', async (req, res) => {
+router.get('/assets/*splat', async (req, res) => {
   try {
     const workspace = req.workspace;
-    const fullPath = decodeURIComponent(req.params[0]);
+    const fullPath = decodeURIComponent(req.params.splat.join('/'));
     // fullPath 格式: P-项目/S-需求/图片.png 或 S-需求/图片.png
     const parts = fullPath.split('/');
 
@@ -185,10 +185,10 @@ router.get('/assets/*', async (req, res) => {
 });
 
 // GET /download/* - 下载需求为 zip
-router.get('/download/*', async (req, res) => {
+router.get('/download/*splat', async (req, res) => {
   try {
     const workspace = req.workspace;
-    const id = decodeURIComponent(req.params[0]);
+    const id = decodeURIComponent(req.params.splat.join('/'));
 
     // 使用 resolveRequestPath 递归查找需求文件夹
     const folderPath = await resolveRequestPath(workspace, id);
@@ -204,8 +204,8 @@ router.get('/download/*', async (req, res) => {
     res.setHeader('Content-Type', 'application/zip');
     res.setHeader('Content-Disposition', `attachment; filename="${encodeURIComponent(displayName)}.zip"`);
 
-    // 创建 archiver 实例
-    const archive = archiver('zip', {
+    // 创建 archiver 实例（archiver 8：ESM 具名导出，zip 用 ZipArchive 类）
+    const archive = new ZipArchive({
       zlib: { level: 9 } // 最高压缩级别
     });
 
@@ -230,11 +230,11 @@ router.get('/download/*', async (req, res) => {
 });
 
 // GET /* - 获取单个需求详情（支持 P-xxx/S-xxx 格式）
-router.get('/*', async (req, res) => {
+router.get('/*splat', async (req, res) => {
   try {
     const workspace = req.workspace;
     // 使用 * 通配符捕获整个路径
-    const id = decodeURIComponent(req.params[0]);
+    const id = decodeURIComponent(req.params.splat.join('/'));
     const detail = await getRequestDetail(workspace, id);
     res.set('Cache-Control', 'no-cache');
     res.json(detail);
