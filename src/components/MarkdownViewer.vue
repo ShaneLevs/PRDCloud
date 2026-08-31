@@ -599,15 +599,16 @@ function parsePrdLink(href, prototypeFiles) {
 }
 
 /**
- * 向 ChatMarkdown shadow DOM 注入文档侧高亮样式（shadow root 无法被 scoped :deep 穿透）。
+ * 向 ChatMarkdown shadow DOM 注入文档侧样式（shadow root 无法被 scoped :deep 穿透）。
+ * 包括：标题高亮/原型联动链接样式、图片尺寸约束。
  * shadowRoot 在切换文档时会重建，因此每次内容变化需重新注入。
  */
 function injectPrdDocStyle() {
   const tchat = contentRef.value?.querySelector('t-chat-md-content');
   if (!tchat?.shadowRoot) return;
-  if (tchat.shadowRoot.getElementById('prd-doc-flash-styles')) return;
+  if (tchat.shadowRoot.getElementById('prd-doc-styles')) return;
   const styleEl = document.createElement('style');
-  styleEl.id = 'prd-doc-flash-styles';
+  styleEl.id = 'prd-doc-styles';
   styleEl.textContent = `
     .prd-doc-flash { animation: prd-doc-flash 1.5s ease 2; border-radius: 3px; }
     @keyframes prd-doc-flash {
@@ -640,6 +641,36 @@ function injectPrdDocStyle() {
       height: 1em;
       margin-right: 4px;
       flex-shrink: 0;
+    }
+
+    /* 图片尺寸约束：
+       1) 未手动指定尺寸：最大宽度 50%（超出自动缩放）、最小宽度 200px
+          （容器内容区更窄时用 min(200px, 100%) 兜底为 100%，避免横向溢出）
+       2) 手动指定尺寸（cherry =WxH / {width=..} 语法会输出 width/height 属性，
+          或 <img style="width:.."> 内联样式）：按指定尺寸展示，仅兜底 100% 容器宽防横向溢出 */
+    .t-chat__text__markdown img:not([width]):not([style*="width"]),
+    .cherry img:not([width]):not([style*="width"]) {
+      max-width: 50% !important;
+      min-width: min(200px, 100%) !important;
+      width: auto !important;
+      height: auto !important;
+      margin: 16px 0;
+      cursor: pointer;
+      border-radius: 4px;
+      transition: transform 0.2s ease;
+    }
+    .t-chat__text__markdown img[width],
+    .cherry img[width],
+    .t-chat__text__markdown img[style*="width"],
+    .cherry img[style*="width"] {
+      max-width: 100% !important;
+      margin: 16px 0;
+      cursor: pointer;
+      border-radius: 4px;
+    }
+    .t-chat__text__markdown img:hover,
+    .cherry img:hover {
+      transform: scale(1.02);
     }
   `;
   tchat.shadowRoot.appendChild(styleEl);
@@ -2097,15 +2128,22 @@ defineExpose({ locateLink });
   text-decoration: underline;
 }
 
-/* 图片 50% 宽度 + 点击放大 */
-.chat-markdown-content :deep(img) {
+/* 图片尺寸约束：最大 50% 宽度（超出自动缩放）、最小 200px + 点击放大；
+   手动指定尺寸（width/height 属性或 style 内联宽度）时按指定尺寸展示。
+   shadow DOM 内的图片由 injectPrdDocStyle 注入的样式生效，此处仅兜底 */
+.chat-markdown-content :deep(img:not([width]):not([style*="width"])) {
   max-width: 50% !important;
+  min-width: min(200px, 100%) !important;
   height: auto !important;
   display: block;
   margin: 16px 0;
   cursor: pointer;
   border-radius: 4px;
   transition: transform 0.2s ease;
+}
+
+.chat-markdown-content :deep(img[width]) {
+  max-width: 100% !important;
 }
 
 .chat-markdown-content :deep(img:hover) {
