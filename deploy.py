@@ -116,10 +116,12 @@ def main():
 
     # Step 5: Import and restart
     step(5, 5, "Importing image and restarting container...")
+    # docker rm -f 一步完成强制停止+删除旧容器：
+    # 旧写法 stop + rm 两步之间有竞态（stop 返回后容器状态可能尚未稳定，rm 静默失败），
+    # 且 2>/dev/null 把失败原因吞掉了，最终只在 docker run 时以名称冲突的形式暴露
     cmd = (
         f"cd {SERVER_PATH} && "
-        f"docker stop prdcloud 2>/dev/null; "
-        f"docker rm prdcloud 2>/dev/null; "
+        f"docker rm -f prdcloud; "
         f"docker load < {TAR_FILE} && "
         f"docker run -d --name prdcloud --restart unless-stopped "
         f"-p 3456:3456 "

@@ -9,3 +9,4 @@ data/*
 .playwright-mcp/
 .superpowers/
 .tmp-uploads/
+__pycache__/
