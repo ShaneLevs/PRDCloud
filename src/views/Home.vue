@@ -328,6 +328,22 @@
           在 AI 工具中配置以下 MCP 服务地址，即可通过 AI 读取文档内容。
         </p>
 
+        <!-- 调用量统计（所有工作空间合计） -->
+        <div class="mcp-section mcp-usage" v-if="mcpUsage">
+          <div class="mcp-usage-total">
+            <span class="mcp-usage-num">{{ mcpUsage.total }}</span>
+            <span class="mcp-usage-label">累计调用次数</span>
+          </div>
+          <div class="mcp-usage-detail" v-if="mcpUsage.total > 0">
+            最近调用：{{ formatRelativeTime(mcpUsage.lastCallAt) }}
+            <template v-if="mcpUsage.tools.read_file"> · read_file {{ mcpUsage.tools.read_file }} 次</template>
+            <template v-if="mcpUsage.tools.list_files"> · list_files {{ mcpUsage.tools.list_files }} 次</template>
+          </div>
+          <div class="mcp-usage-detail" v-else>
+            尚无调用记录
+          </div>
+        </div>
+
         <!-- 全局 MCP：支持所有工作空间 -->
         <div class="mcp-section">
           <h4 class="mcp-section-title">全局（支持所有工作空间）</h4>
@@ -433,6 +449,7 @@ import { getRequests } from '../api/requests.js';
 import { getStars, toggleStar } from '../api/stars.js';
 import { getWorkspaces } from '../api/workspaces.js';
 import { getGroups, createGroup, updateGroup, deleteGroup, reorderGroups } from '../api/groups.js';
+import { getMcpUsageStats } from '../api/mcp.js';
 import { MessagePlugin, Popconfirm } from 'tdesign-vue-next';
 import draggable from 'vuedraggable';
 import { FolderOpenIcon, ChevronRightIcon, ChevronDownIcon, StarIcon, StarFilledIcon, SettingIcon, InfoCircleIcon, CloseIcon, AddIcon } from 'tdesign-icons-vue-next';
@@ -803,6 +820,21 @@ function formatRelativeTime(time) {
 // MCP 配置
 const globalCopied = ref(false);
 const singleCopied = ref(false);
+
+// MCP 调用量统计（所有工作空间合计）
+const mcpUsage = ref(null);
+
+async function loadMcpUsage() {
+  try {
+    mcpUsage.value = await getMcpUsageStats();
+  } catch (error) {
+    console.error('加载 MCP 调用统计失败:', error);
+  }
+}
+
+watch(mcpDialogVisible, (visible) => {
+  if (visible) loadMcpUsage();
+});
 
 const globalMcpConfig = computed(() => {
   const origin = window.location.origin;
@@ -1248,6 +1280,37 @@ function copyText(text, stateKey) {
 
 .mcp-section {
   margin-bottom: 20px;
+}
+
+.mcp-usage {
+  padding: 12px 16px;
+  background: #f8f9fc;
+  border: 1px solid #e8eaf2;
+  border-radius: 8px;
+}
+
+.mcp-usage-total {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.mcp-usage-num {
+  font-size: 24px;
+  font-weight: 700;
+  color: #4f46e5;
+  font-family: 'Cascadia Code', 'Fira Code', 'Consolas', monospace;
+}
+
+.mcp-usage-label {
+  font-size: 13px;
+  color: #666;
+}
+
+.mcp-usage-detail {
+  font-size: 12px;
+  color: #999;
+  margin-top: 4px;
 }
 
 .mcp-section-title {

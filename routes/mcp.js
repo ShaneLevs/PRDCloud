@@ -4,12 +4,10 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { scanWorkspaces } from '../services/fileScanner.js';
 import { listFiles, readFile, getWorkspaceInitials } from '../services/mcpTools.js';
+import { recordToolCall, getUsageSummary } from '../services/mcpUsage.js';
 
 const router = express.Router();
 
-/**
- * 创建绑定到指定工作区的 MCP Server 实例
- */
 function createMcpServer(workspace) {
   const initials = getWorkspaceInitials(workspace);
   const server = new McpServer(
@@ -22,6 +20,7 @@ function createMcpServer(workspace) {
     `[${workspace}] 支持查询「${workspace}」工作空间的文档。返回与前端一致的逻辑文档树（P-项目 → S-需求 → MD文档），仅显示 Markdown 文档。`,
     { path: z.string().optional().describe('可选的过滤路径，如 "P-项目名" 或 "P-项目名/S-需求名"，默认为工作区根目录') },
     async (args) => {
+      await recordToolCall('list_files');
       return await listFiles(workspace, args);
     }
   );
@@ -34,6 +33,7 @@ function createMcpServer(workspace) {
     `示例：path = "${workspace}/P-安全体检/S-分析报告/分析报告需求文档.md"`,
     { path: z.string().describe(`文件路径，格式：${workspace}/P-项目/S-需求/文件名。第一段「${workspace}」为工作空间名。如 "${workspace}/P-安全体检/S-分析报告/分析报告需求文档.md"。系统会自动递归搜索实际文件位置。`) },
     async (args) => {
+      await recordToolCall('read_file');
       return await readFile(workspace, args);
     }
   );
@@ -62,6 +62,7 @@ async function createGlobalMcpServer() {
       path: z.string().optional().describe('可选的过滤路径，如 "P-项目名" 或 "P-项目名/S-需求名"')
     },
     async (args) => {
+      await recordToolCall('list_files');
       return await listFiles(args.workspace, { path: args.path });
     }
   );
@@ -77,6 +78,7 @@ async function createGlobalMcpServer() {
       path: z.string().describe(`文件路径。格式：工作空间/P-项目/S-需求/文件名。第一段为工作空间名，如 "${firstWs}/P-安全体检/S-分析报告/分析报告需求文档.md"。若省略 workspace 参数，系统从 path 第一段自动提取工作空间名。`)
     },
     async (args) => {
+      await recordToolCall('read_file');
       // 如果 workspace 没传，从 path 第一段提取
       const ws = args.workspace || args.path?.split('/')[0] || '';
       return await readFile(ws, { path: args.path });
@@ -91,6 +93,17 @@ async function createGlobalMcpServer() {
  * key: sessionId, value: { transport, server }
  */
 const sessions = new Map();
+
+/**
+ * 调用量统计查询（供前端 MCP 弹窗展示）
+ */
+router.get('/usage-stats', async (req, res) => {
+  try {
+    res.json(await getUsageSummary());
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
 
 /**
  * Streamable HTTP 端点

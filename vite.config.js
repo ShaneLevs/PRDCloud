@@ -20,6 +20,10 @@ export default defineConfig({
       '/api': {
         target: 'http://localhost:3456',
         changeOrigin: true
+      },
+      '/mcp/usage-stats': {
+        target: 'http://localhost:3456',
+        changeOrigin: true
       }
     }
   },
