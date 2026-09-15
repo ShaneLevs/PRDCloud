@@ -154,6 +154,16 @@ function stripPrefix(name) {
   return name;
 }
 
+// 原型侧标注可能写成百分号编码（data-prd-doc="%E9%9C%80...md#a"），比较前统一解码
+function decodeUrlPart(str) {
+  if (!str) return '';
+  try {
+    return decodeURIComponent(str);
+  } catch (e) {
+    return str; // 非法编码串原样返回
+  }
+}
+
 const route = useRoute();
 const router = useRouter();
 
@@ -246,9 +256,9 @@ function handleJumpToPrototype({ file, target }) {
  * 按文件名在 docList 中定位目标文档，自动切换文档并通过 locateLink 定位闪烁。
  */
 function handleGotoDoc(docName, anchor) {
-  const target = String(docName).split('/').pop();
+  const target = decodeUrlPart(String(docName).split('/').pop());
   const idx = request.value?.docList?.findIndex(d =>
-    d.name === target || String(d.path || '').split('/').pop() === target
+    decodeUrlPart(d.name) === target || decodeUrlPart(String(d.path || '').split('/').pop()) === target
   );
   if (idx === -1) return MessagePlugin.error(`文档不存在：${docName}`);
   if (viewMode.value === 'prototype') viewMode.value = 'split';

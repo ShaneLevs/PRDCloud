@@ -571,6 +571,20 @@ function setupImageLightbox() {
 }
 
 /**
+ * href 里的非 ASCII 字符（中文文件名、空格等）会被 cherry-markdown 百分号编码：
+ * `[首页](首页.html#a)` 渲染成 href="%E9%A6%96%E9%A1%B5.html#a"。
+ * 直接与磁盘文件名比较必然不命中，故两侧统一解码后再比。
+ */
+function decodeUrlPart(str) {
+  if (!str) return '';
+  try {
+    return decodeURIComponent(str);
+  } catch (e) {
+    return str; // 非法编码串（含裸 % 等）原样返回
+  }
+}
+
+/**
  * 解析文档内可能的“原型联动链接”（href 形如 “原型文件名.html#标识符”）。
  * 仅当 path basename 命中当前需求的 prototypeFiles 时才视为联动链接，
  * 否则返回 null，保持普通链接行为。
@@ -580,11 +594,11 @@ function parsePrdLink(href, prototypeFiles) {
   const hashIdx = href.indexOf('#');
   const hrefPath = href.slice(0, hashIdx);
   const fragment = href.slice(hashIdx + 1);
-  const base = hrefPath.split('/').pop(); // basename
+  const base = decodeUrlPart(hrefPath.split('/').pop()); // basename（解码后）
 
   const hit = (prototypeFiles || []).find(f => {
-    const name = (f?.name || '');
-    const fpath = (f?.path || '');
+    const name = decodeUrlPart(f?.name || '');
+    const fpath = decodeUrlPart(f?.path || '');
     return name === base || fpath.endsWith('/' + base);
   });
   if (!hit) return null;
@@ -705,7 +719,7 @@ function markPrdLinks() {
     const href = a.getAttribute('href') || '';
     const fidx = href.indexOf('#');
     if (fidx <= 0) return; // 无 # 或内部锚点（#标题）不处理
-    const base = href.slice(0, fidx).split('/').pop();
+    const base = decodeUrlPart(href.slice(0, fidx).split('/').pop());
     if (!base.toLowerCase().endsWith('.html')) return; // 非原型链接
     // 统一渲染为联动 tag 样式（含跳转图标）
     a.classList.add('prd-link');
@@ -713,12 +727,16 @@ function markPrdLinks() {
       a.insertAdjacentHTML('afterbegin', iconSvg);
     }
     // 指向不存在的原型文件：仅记录缺失标记，点击时提示
-    const hit = files.some(f => f.name === base || (f.path || '').endsWith('/' + base));
+    const hit = files.some(f =>
+      decodeUrlPart(f.name) === base || decodeUrlPart(f.path || '').endsWith('/' + base)
+    );
     if (!hit) {
       a.dataset.prdMissing = '1';
-      let name = base;
-      try { name = decodeURIComponent(base); } catch (e) { /* 保留原样 */ }
-      a.title = `未找到原型文件：${name}`;
+      a.title = `未找到原型文件：${base}`;
+    } else if (a.dataset.prdMissing) {
+      // 原型文件后来才出现在列表里（首次渲染时 prototypeFiles 尚未到达）：撤销缺失标记
+      delete a.dataset.prdMissing;
+      if ((a.getAttribute('title') || '').startsWith('未找到原型文件：')) a.removeAttribute('title');
     }
   });
 }
@@ -750,8 +768,7 @@ function bindPrdLinks() {
     // 指向不存在原型文件的链接：样式统一，但点击时提示（避免跳 404）
     if (link.dataset?.prdMissing) {
       e.preventDefault();
-      let name = link.getAttribute('href').split('#')[0].split('/').pop();
-      try { name = decodeURIComponent(name); } catch (err) { /* 保留原样 */ }
+      const name = decodeUrlPart(link.getAttribute('href').split('#')[0].split('/').pop());
       MessagePlugin.warning(`未找到原型文件：${name}`);
     }
   });
@@ -1409,6 +1426,10 @@ function extractTocFromDOM() {
 // 监听 content 变化，从渲染后的 shadow DOM 提取目录
 let tocTimer = null;
 let contentMermaidObserver = null;
+// 声明必须在下方 immediate watch 之前：watch 回调首次执行时就会读写这两个变量，
+// 否则会命中 TDZ（开发模式报 "Cannot access before initialization"，组件渲染中断）
+let prdSettleObserver = null;
+let prdSettleTimer = null;
 
 /**
  * 设置 MutationObserver 监听 cherry root 中新出现的 mermaid SVG
@@ -1509,7 +1530,8 @@ function locateLink(anchor, protoFile) {
   markPrdLinks();
 
   const links = cherryRoot.querySelectorAll('a[href]');
-  const wantedProtoBase = protoFile ? String(protoFile).split('/').pop() : '';
+  const wantedProtoBase = protoFile ? decodeUrlPart(String(protoFile).split('/').pop()) : '';
+  const wantedFrag = decodeUrlPart(anchor);
   const candidates = [];
 
   links.forEach((link) => {
@@ -1522,8 +1544,8 @@ function locateLink(anchor, protoFile) {
     } catch (e) {
       frag = href.slice(fidx + 1);
     }
-    if (frag !== anchor) return;
-    const base = href.slice(0, fidx).split('/').pop();
+    if (frag !== wantedFrag) return;
+    const base = decodeUrlPart(href.slice(0, fidx).split('/').pop());
     candidates.push({ link, base });
   });
 
@@ -1560,9 +1582,6 @@ function centerPrdLink(el, behavior = 'smooth') {
     scrollContainer.scrollTo({ top: Math.max(0, scrollTop), behavior });
   } catch (e) { /* 忽略滚动异常 */ }
 }
-
-let prdSettleObserver = null;
-let prdSettleTimer = null;
 
 /**
  * 滚动后目标链接上方的内容（图片、Mermaid 等）可能异步加载并改变布局高度，
