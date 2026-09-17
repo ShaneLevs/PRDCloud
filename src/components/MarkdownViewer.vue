@@ -1256,9 +1256,12 @@ watch(() => props.modelValue, (newIndex) => {
   autoMindmapForDoc(newIndex);
 });
 
+// 并排模式下目录改为浮窗，默认收起避免遮挡；切回文档模式时自动展开
 watch(() => props.viewMode, (newMode) => {
   if (newMode === 'split') {
     isTocExpanded.value = false;
+  } else if (newMode === 'doc') {
+    isTocExpanded.value = true;
   }
 }, { immediate: true });
 

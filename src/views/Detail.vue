@@ -351,6 +351,11 @@ function startResize(e) {
   document.addEventListener('mouseup', onMouseUp);
 }
 
+// 页签标题跟随需求名称，离开页面时恢复默认
+watch(() => request.value?.name, (name) => {
+  document.title = name ? stripPrefix(name) : '文档与原型分享';
+});
+
 // 切换 Tab 时自动退出全屏
 watch(viewMode, (newMode) => {
   if (newMode !== 'prototype' && isFullscreen.value) {
@@ -442,6 +447,8 @@ onUnmounted(() => {
   // 移除键盘事件监听
   document.removeEventListener('keydown', handleKeydown);
   removeScrollListeners();
+  // 离开需求页后恢复默认页签标题
+  document.title = '文档与原型分享';
 });
 
 const SCROLL_CLASS = 'is-scrolling';
