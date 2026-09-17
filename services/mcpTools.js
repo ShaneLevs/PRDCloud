@@ -1,7 +1,7 @@
 import fs from 'fs/promises';
 import path from 'path';
 import { createRequire } from 'module';
-import { getWorkspaceDir, resolveRequestPath, scanRequests } from './fileScanner.js';
+import { getWorkspaceDir, resolveRequestPath, scanRequests, scanDocsRecursive } from './fileScanner.js';
 
 const require = createRequire(import.meta.url);
 const { default: pinyin } = require('pinyin');
@@ -132,10 +132,10 @@ async function resolveMcpPath(workspace, inputPath) {
 }
 
 /**
- * 已知的二进制文件扩展名
+ * 已知的二进制文件扩展名（图片单独处理，见 IMAGE_MIME_TYPES）
  */
 const BINARY_EXTENSIONS = new Set([
-  '.png', '.jpg', '.jpeg', '.gif', '.bmp', '.ico', '.webp', '.svg',
+  '.ico',
   '.pdf', '.zip', '.rar', '.7z', '.tar', '.gz',
   '.doc', '.docx', '.xls', '.xlsx', '.ppt', '.pptx',
   '.mp3', '.mp4', '.avi', '.mov', '.wmv', '.flv',
@@ -143,9 +143,27 @@ const BINARY_EXTENSIONS = new Set([
 ]);
 
 /**
- * 文件大小限制：1MB
+ * 可读取的图片扩展名 → MIME 类型
+ * 读取时以 base64 图片内容块返回，供支持视觉的模型直接查看
+ */
+const IMAGE_MIME_TYPES = new Map([
+  ['.png', 'image/png'],
+  ['.jpg', 'image/jpeg'],
+  ['.jpeg', 'image/jpeg'],
+  ['.gif', 'image/gif'],
+  ['.webp', 'image/webp'],
+  ['.bmp', 'image/bmp']
+]);
+
+/**
+ * 文本文件大小限制：1MB
  */
 const MAX_FILE_SIZE = 1 * 1024 * 1024;
+
+/**
+ * 图片文件大小限制：5MB（base64 编码后约 6.7MB）
+ */
+const MAX_IMAGE_SIZE = 5 * 1024 * 1024;
 
 /**
  * 格式化文件大小
@@ -176,11 +194,33 @@ function renderDocTreeLines(tree, baseIndent, indent) {
  * 构建逻辑文档树（与前端一致的 P-项目/S-需求/文档分类/MD文档 结构）
  * @param {string} workspace - 工作区名称
  * @param {string|undefined} filterPath - 可选的过滤路径
+ * @param {boolean} includeAll - true 时列出所有文件（含原型、图片、资源），false 时仅列出 Markdown 文档
  * @returns {Promise<string>} 格式化的文档树文本
  */
-async function buildLogicalTree(workspace, filterPath) {
+async function buildLogicalTree(workspace, filterPath, includeAll = false) {
   const { items } = await scanRequests(workspace);
   if (!items.length) return '目录为空';
+
+  // 全量模式下需求文件夹的实际文件树需要单独扫描（scanRequests 返回的 docTree 仅含 .md）
+  const allTreeCache = new Map();
+  async function getAllTree(reqId) {
+    if (!allTreeCache.has(reqId)) {
+      const reqPath = await resolveRequestPath(workspace, reqId);
+      allTreeCache.set(reqId, await scanDocsRecursive(reqPath, '', true));
+    }
+    return allTreeCache.get(reqId);
+  }
+
+  // 需求是否要在树里展示：全量模式看是否有任意文件，文档模式看是否有 Markdown
+  async function shouldShow(req) {
+    if (!includeAll) return req.hasDoc;
+    const tree = await getAllTree(req.id);
+    return tree.length > 0;
+  }
+
+  async function getTree(req) {
+    return includeAll ? await getAllTree(req.id) : (req.docTree || []);
+  }
 
   let filterProject = null;   // P-xxx
   let filterReq = null;       // S-xxx
@@ -224,17 +264,17 @@ async function buildLogicalTree(workspace, filterPath) {
       result += `${indent}${item.name}\n`;
       for (const req of item.requirements) {
         if (filterReq && !req.id.endsWith(filterReq)) continue;
-        if (!req.hasDoc) continue; // 只显示有文档的需求
+        if (!await shouldShow(req)) continue; // 文档模式只显示有文档的需求，全量模式显示有任意文件的需求
         result += `${indent}${indent}${req.name}\n`;
-        result += renderDocTreeLines(req.docTree || [], indent + indent + indent, indent);
+        result += renderDocTreeLines(await getTree(req), indent + indent + indent, indent);
       }
     } else if (item.type === 'requirement') {
       // 独立需求
       if (filterProject) continue; // 过滤项目时不显示独立需求
       if (filterReq && item.id !== filterReq) continue;
-      if (!item.hasDoc) continue;
+      if (!await shouldShow(item)) continue;
       result += `${indent}${item.name}\n`;
-      result += renderDocTreeLines(item.docTree || [], indent + indent, indent);
+      result += renderDocTreeLines(await getTree(item), indent + indent, indent);
     }
   }
 
@@ -242,16 +282,17 @@ async function buildLogicalTree(workspace, filterPath) {
 }
 
 /**
- * MCP 工具：列出工作区文档结构
- * 返回与前端一致的 P-项目/S-需求/MD文档 逻辑树，不包含原型和实际文件系统结构
+ * MCP 工具：列出工作区文件结构
+ * 返回与前端一致的 P-项目/S-需求 逻辑树；默认仅列 Markdown 文档，
+ * all=true 时列出需求下的所有文件（含原型 HTML、图片、CSS/JS 资源等）
  * @param {string} workspace - 工作区名称
- * @param {{ path?: string }} args - 可选过滤路径
+ * @param {{ path?: string, all?: boolean }} args - 可选过滤路径、是否列出全部文件
  * @returns {Promise<{ content: Array<{ type: string, text: string }>, isError?: boolean }>}
  */
 export async function listFiles(workspace, args = {}) {
   try {
     const filterPath = args.path || '';
-    const output = await buildLogicalTree(workspace, filterPath);
+    const output = await buildLogicalTree(workspace, filterPath, !!args.all);
 
     if (!output.trim()) {
       return {
@@ -272,9 +313,10 @@ export async function listFiles(workspace, args = {}) {
 
 /**
  * MCP 工具：读取文件内容
+ * 支持 Markdown、HTML 原型、CSS/JS 等文本文件；图片以 base64 内容块返回
  * @param {string} workspace - 工作区名称
  * @param {{ path: string }} args - 文件在工作区中的相对路径
- * @returns {Promise<{ content: Array<{ type: string, text: string }>, isError?: boolean }>}
+ * @returns {Promise<{ content: Array<{ type: string, text?: string, data?: string, mimeType?: string }>, isError?: boolean }>}
  */
 export async function readFile(workspace, args = {}) {
   try {
@@ -307,6 +349,26 @@ export async function readFile(workspace, args = {}) {
       };
     }
 
+    const ext = path.extname(resolvedPath).toLowerCase();
+
+    // 图片：以 base64 内容块返回，供支持视觉的模型直接查看
+    const mimeType = IMAGE_MIME_TYPES.get(ext);
+    if (mimeType) {
+      if (stat.size > MAX_IMAGE_SIZE) {
+        return {
+          content: [{ type: 'text', text: `图片过大：${logicalPath} (${formatSize(stat.size)})，超过 ${formatSize(MAX_IMAGE_SIZE)} 限制` }],
+          isError: true
+        };
+      }
+      const buffer = await fs.readFile(resolvedPath);
+      return {
+        content: [
+          { type: 'text', text: `图片：${logicalPath}（${formatSize(stat.size)}，${mimeType}）` },
+          { type: 'image', data: buffer.toString('base64'), mimeType }
+        ]
+      };
+    }
+
     // 检查文件大小
     if (stat.size > MAX_FILE_SIZE) {
       return {
@@ -316,10 +378,9 @@ export async function readFile(workspace, args = {}) {
     }
 
     // 检查是否是二进制文件
-    const ext = path.extname(resolvedPath).toLowerCase();
     if (BINARY_EXTENSIONS.has(ext)) {
       return {
-        content: [{ type: 'text', text: `无法读取二进制文件：${logicalPath} (${ext} 格式)，仅支持文本文件` }],
+        content: [{ type: 'text', text: `无法读取二进制文件：${logicalPath} (${ext} 格式)，仅支持文本文件和图片` }],
         isError: true
       };
     }

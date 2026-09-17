@@ -17,8 +17,12 @@ function createMcpServer(workspace) {
 
   server.tool(
     'list_files',
-    `[${workspace}] 支持查询「${workspace}」工作空间的文档。返回与前端一致的逻辑文档树（P-项目 → S-需求 → MD文档），仅显示 Markdown 文档。`,
-    { path: z.string().optional().describe('可选的过滤路径，如 "P-项目名" 或 "P-项目名/S-需求名"，默认为工作区根目录') },
+    `[${workspace}] 支持查询「${workspace}」工作空间的文档。返回与前端一致的逻辑文档树（P-项目 → S-需求 → 文档）。` +
+    `默认仅列出 Markdown 文档；传 all=true 可列出需求下的所有文件（含「原型」目录下的 HTML 原型、图片、CSS/JS 资源等）。`,
+    {
+      path: z.string().optional().describe('可选的过滤路径，如 "P-项目名" 或 "P-项目名/S-需求名"，默认为工作区根目录'),
+      all: z.boolean().optional().describe('是否列出所有文件（含原型 HTML、图片、资源文件）。默认 false，仅列出 Markdown 文档')
+    },
     async (args) => {
       await recordToolCall('list_files');
       return await listFiles(workspace, args);
@@ -27,11 +31,12 @@ function createMcpServer(workspace) {
 
   server.tool(
     'read_file',
-    `[${workspace}] 支持查询「${workspace}」工作空间的文档。读取指定文件的内容，支持 Markdown、HTML、CSS、JS 等文本文件。\n\n` +
+    `[${workspace}] 支持查询「${workspace}」工作空间的文档。读取指定文件的内容，支持 Markdown、HTML（含原型）、CSS、JS 等文本文件；` +
+    `图片（png/jpg/jpeg/gif/webp/bmp）会以图片形式返回，可直接查看。\n\n` +
     `文件路径格式：工作空间/${workspace}/P-项目/S-需求/文件名。` +
     `其中第一段「${workspace}」是工作空间名称。\n` +
-    `示例：path = "${workspace}/P-安全体检/S-分析报告/分析报告需求文档.md"`,
-    { path: z.string().describe(`文件路径，格式：${workspace}/P-项目/S-需求/文件名。第一段「${workspace}」为工作空间名。如 "${workspace}/P-安全体检/S-分析报告/分析报告需求文档.md"。系统会自动递归搜索实际文件位置。`) },
+    `示例：path = "${workspace}/P-安全体检/S-分析报告/分析报告需求文档.md"，path = "${workspace}/P-安全体检/S-分析报告/原型/index.html"`,
+    { path: z.string().describe(`文件路径，格式：${workspace}/P-项目/S-需求/文件名。第一段「${workspace}」为工作空间名。如 "${workspace}/P-安全体检/S-分析报告/分析报告需求文档.md"。原型文件为 "${workspace}/P-项目/S-需求/原型/文件名.html"。文档引用的图片与文档同目录，路径同理。系统会自动递归搜索实际文件位置。`) },
     async (args) => {
       await recordToolCall('read_file');
       return await readFile(workspace, args);
@@ -56,26 +61,29 @@ async function createGlobalMcpServer() {
 
   server.tool(
     'list_files',
-    `支持查询所有工作空间（${wsList}）的文档。返回与前端一致的逻辑文档树（P-项目 → S-需求 → MD文档），仅显示 Markdown 文档。`,
+    `支持查询所有工作空间（${wsList}）的文档。返回与前端一致的逻辑文档树（P-项目 → S-需求 → 文档）。` +
+    `默认仅列出 Markdown 文档；传 all=true 可列出需求下的所有文件（含「原型」目录下的 HTML 原型、图片、CSS/JS 资源等）。`,
     {
       workspace: z.string().describe(`要查询的工作空间名称。可用工作空间：${wsList}`),
-      path: z.string().optional().describe('可选的过滤路径，如 "P-项目名" 或 "P-项目名/S-需求名"')
+      path: z.string().optional().describe('可选的过滤路径，如 "P-项目名" 或 "P-项目名/S-需求名"'),
+      all: z.boolean().optional().describe('是否列出所有文件（含原型 HTML、图片、资源文件）。默认 false，仅列出 Markdown 文档')
     },
     async (args) => {
       await recordToolCall('list_files');
-      return await listFiles(args.workspace, { path: args.path });
+      return await listFiles(args.workspace, { path: args.path, all: args.all });
     }
   );
 
   server.tool(
     'read_file',
-    `支持查询所有工作空间（${wsList}）的文档。读取指定文件的内容，支持 Markdown、HTML、CSS、JS 等文本文件。\n\n` +
+    `支持查询所有工作空间（${wsList}）的文档。读取指定文件的内容，支持 Markdown、HTML（含原型）、CSS、JS 等文本文件；` +
+    `图片（png/jpg/jpeg/gif/webp/bmp）会以图片形式返回，可直接查看。\n\n` +
     `文件路径格式：工作空间/P-项目/S-需求/文件名。其中第一段是工作空间名称。\n` +
-    `示例：path = "${firstWs}/P-安全体检/S-分析报告/分析报告需求文档.md"\n` +
+    `示例：path = "${firstWs}/P-安全体检/S-分析报告/分析报告需求文档.md"，path = "${firstWs}/P-安全体检/S-分析报告/原型/index.html"\n` +
     `（第一段「${firstWs}」是工作空间名称）`,
     {
       workspace: z.string().optional().describe(`工作空间名称（可选）。如果路径第一段已是工作空间名，可省略。可用工作空间：${wsList}`),
-      path: z.string().describe(`文件路径。格式：工作空间/P-项目/S-需求/文件名。第一段为工作空间名，如 "${firstWs}/P-安全体检/S-分析报告/分析报告需求文档.md"。若省略 workspace 参数，系统从 path 第一段自动提取工作空间名。`)
+      path: z.string().describe(`文件路径。格式：工作空间/P-项目/S-需求/文件名。第一段为工作空间名，如 "${firstWs}/P-安全体检/S-分析报告/分析报告需求文档.md"。原型文件为 "${firstWs}/P-项目/S-需求/原型/文件名.html"，文档引用的图片与文档同目录。若省略 workspace 参数，系统从 path 第一段自动提取工作空间名。`)
     },
     async (args) => {
       await recordToolCall('read_file');

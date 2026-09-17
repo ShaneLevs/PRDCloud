@@ -95,9 +95,10 @@ function compareDocItems(a, b) {
  * 跳过“原型”文件夹和隐藏文件/夹
  * @param {string} folderPath - 扫描的绝对路径
  * @param {string} basePath - 相对于需求根目录的路径前缀
+ * @param {boolean} includeAll - true 时扫描所有文件（含“原型”目录、图片等），false 时仅扫描 .md
  * @returns {Promise<Array>} 树节点：{ type:'folder', name, path, children } | { type:'file', name, path }
  */
-async function scanDocsRecursive(folderPath, basePath = '') {
+export async function scanDocsRecursive(folderPath, basePath = '', includeAll = false) {
   let entries;
   try {
     entries = await fs.readdir(folderPath, { withFileTypes: true });
@@ -111,13 +112,13 @@ async function scanDocsRecursive(folderPath, basePath = '') {
     const relPath = basePath ? `${basePath}/${entry.name}` : entry.name;
 
     if (entry.isDirectory()) {
-      // 跳过原型文件夹（原型单独处理）
-      if (entry.name === '原型') continue;
-      const children = await scanDocsRecursive(path.join(folderPath, entry.name), relPath);
+      // 跳过原型文件夹（原型单独处理）；includeAll 时保留，便于 MCP 读取原型
+      if (!includeAll && entry.name === '原型') continue;
+      const children = await scanDocsRecursive(path.join(folderPath, entry.name), relPath, includeAll);
       if (children.length > 0) {
         items.push({ type: 'folder', name: entry.name, path: relPath, children });
       }
-    } else if (entry.isFile() && entry.name.endsWith('.md')) {
+    } else if (entry.isFile() && (includeAll || entry.name.endsWith('.md'))) {
       items.push({ type: 'file', name: entry.name, path: relPath });
     }
   }

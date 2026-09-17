@@ -100,7 +100,9 @@ GET  /api/:workspace/stars                       # 获取收藏列表
 POST /api/:workspace/stars                       # 添加/取消收藏
 
 # MCP 协议
-POST /mcp/:workspace                             # MCP 接口（供 AI 工具调用）
+POST /mcp/                                       # 全局 MCP 接口（所有工作空间，调用工具需指定 workspace）
+POST /mcp/:workspace                             # 单工作空间 MCP 接口（无需指定 workspace）
+GET  /mcp/usage-stats                            # MCP 调用量统计
 
 # 管理后台
 GET  /api/admin/files                            # 文件列表
@@ -108,6 +110,13 @@ POST /api/admin/files/upload                     # 上传文件
 POST /api/admin/workspaces                       # 创建工作区
 DELETE /api/admin/workspaces/:id                 # 删除工作区
 ```
+
+**MCP 工具：**
+
+- `list_files(workspace, path?, all?)` — 列出工作空间的逻辑文档树（P-项目 → S-需求 → 文档）。默认仅列 Markdown 文档，`all=true` 时列出需求下的所有文件（含 `原型/` 目录、图片、CSS/JS 资源）。
+- `read_file(workspace, path)` — 读取文件内容。支持 Markdown、HTML（含原型）、CSS/JS 等文本文件（上限 1MB）；图片（png/jpg/jpeg/gif/webp/bmp）以 base64 图片内容返回，上限 5MB。
+
+路径格式为 `工作空间/P-项目/S-需求/文件`，原型文件为 `工作空间/P-项目/S-需求/原型/文件名.html`，文档引用的图片与文档同目录。文档页面和原型页面均有「复制 MCP 路径」按钮可直接复制路径。
 
 ## 部署
 

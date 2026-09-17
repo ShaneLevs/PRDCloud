@@ -123,6 +123,12 @@
                 <template #icon><LinkIcon /></template>
               </t-button>
             </TTooltip>
+            <!-- 复制原型 MCP 路径按钮 -->
+            <TTooltip content="复制 MCP 路径" placement="top">
+              <t-button class="copy-proto-path" variant="outline" size="small" @click="handleCopyProtoPath">
+                <template #icon><FileCopyIcon /></template>
+              </t-button>
+            </TTooltip>
           </div>
           <!-- 原型查看器 -->
           <div class="prototype-content" :class="{ 'fullscreen': isFullscreen }">
@@ -138,7 +144,7 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { ChevronLeftIcon, FileIcon, DesktopIcon, ViewModuleIcon, ShareIcon, DownloadIcon, LinkIcon, RefreshIcon } from 'tdesign-icons-vue-next';
+import { ChevronLeftIcon, FileIcon, DesktopIcon, ViewModuleIcon, ShareIcon, DownloadIcon, LinkIcon, RefreshIcon, FileCopyIcon } from 'tdesign-icons-vue-next';
 import { MessagePlugin, Tooltip as TTooltip } from 'tdesign-vue-next';
 import { getRequestDetail } from '../api/requests.js';
 import { createPrdLink } from '../lib/prdLink.js';
@@ -528,7 +534,27 @@ function handleCopyProtoLink() {
   }
 }
 
-function fallbackCopy(text) {
+// 复制原型文件的 MCP 路径（供 AI 工具的 read_file 直接使用）
+function handleCopyProtoPath() {
+  if (!currentPrototypePath.value) {
+    MessagePlugin.error('无法获取原型路径');
+    return;
+  }
+
+  const filePath = `${currentWorkspace.value}/${route.params.path}${currentPrototypePath.value}`;
+
+  if (navigator.clipboard) {
+    navigator.clipboard.writeText(filePath).then(() => {
+      MessagePlugin.success('MCP 路径已复制');
+    }).catch(() => {
+      fallbackCopy(filePath, 'MCP 路径已复制');
+    });
+  } else {
+    fallbackCopy(filePath, 'MCP 路径已复制');
+  }
+}
+
+function fallbackCopy(text, successMessage = '链接已复制') {
   const textarea = document.createElement('textarea');
   textarea.value = text;
   textarea.style.position = 'fixed';
@@ -537,7 +563,7 @@ function fallbackCopy(text) {
   textarea.select();
   try {
     document.execCommand('copy');
-    MessagePlugin.success('链接已复制');
+    MessagePlugin.success(successMessage);
   } catch (e) {
     MessagePlugin.error('复制失败');
   }
@@ -827,6 +853,9 @@ async function handleDownload() {
     display: none;
   }
   .copy-proto-link {
+    display: none;
+  }
+  .copy-proto-path {
     display: none;
   }
 }

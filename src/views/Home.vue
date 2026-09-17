@@ -346,38 +346,22 @@
 
         <!-- 全局 MCP：支持所有工作空间 -->
         <div class="mcp-section">
-          <h4 class="mcp-section-title">全局（支持所有工作空间）</h4>
+          <h4 class="mcp-section-title">MCP 服务配置</h4>
           <div class="mcp-code-wrapper">
             <pre class="mcp-code"><code>{{ globalMcpConfig }}</code></pre>
             <t-button
               class="mcp-copy-btn"
               size="small"
               theme="default"
-              @click="copyText(globalMcpConfig, 'globalCopied')"
+              @click="copyText(globalMcpConfig)"
             >
               {{ globalCopied ? '已复制' : '复制' }}
             </t-button>
           </div>
         </div>
 
-        <!-- 单工作空间 MCP -->
-        <div class="mcp-section" v-if="currentWorkspace">
-          <h4 class="mcp-section-title">单工作空间（{{ currentWorkspace }}）</h4>
-          <div class="mcp-code-wrapper">
-            <pre class="mcp-code"><code>{{ singleMcpConfig }}</code></pre>
-            <t-button
-              class="mcp-copy-btn"
-              size="small"
-              theme="default"
-              @click="copyText(singleMcpConfig, 'singleCopied')"
-            >
-              {{ singleCopied ? '已复制' : '复制' }}
-            </t-button>
-          </div>
-        </div>
-
         <p class="mcp-note">
-          <strong>说明：</strong>全局 MCP 可访问所有工作空间，调用工具时需指定 <code>workspace</code> 参数。单工作空间 MCP 无需指定工作空间。
+          <strong>说明：</strong>该 MCP 服务可访问所有工作空间，调用工具时需指定 <code>workspace</code> 参数。
         </p>
       </div>
     </t-dialog>
@@ -819,7 +803,6 @@ function formatRelativeTime(time) {
 
 // MCP 配置
 const globalCopied = ref(false);
-const singleCopied = ref(false);
 
 // MCP 调用量统计（所有工作空间合计）
 const mcpUsage = ref(null);
@@ -847,21 +830,7 @@ const globalMcpConfig = computed(() => {
   return JSON.stringify(config, null, 2);
 });
 
-const singleMcpConfig = computed(() => {
-  const origin = window.location.origin;
-  const ws = currentWorkspace.value;
-  const found = workspaces.value.find(w => w.name === ws);
-  const initials = found?.initials || ws.toUpperCase();
-  const config = {
-    [`PRD-MCP-${initials}`]: {
-      type: 'http',
-      url: `${origin}/mcp/${ws}`
-    }
-  };
-  return JSON.stringify(config, null, 2);
-});
-
-function copyText(text, stateKey) {
+function copyText(text) {
   const copy = () => {
     if (navigator.clipboard && window.isSecureContext) {
       return navigator.clipboard.writeText(text);
@@ -885,11 +854,9 @@ function copyText(text, stateKey) {
   };
 
   copy().then(() => {
-    if (stateKey === 'globalCopied') globalCopied.value = true;
-    else singleCopied.value = true;
+    globalCopied.value = true;
     setTimeout(() => {
-      if (stateKey === 'globalCopied') globalCopied.value = false;
-      else singleCopied.value = false;
+      globalCopied.value = false;
     }, 2000);
   }).catch(() => {
     alert('复制失败，请手动复制');
