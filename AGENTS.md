@@ -1,7 +1,3 @@
-# CLAUDE.md
-
-本文件为 Claude Code (claude.ai/code) 提供在本仓库中进行代码开发的指导。
-
 ## 项目概述
 
 PRD Cloud 是一个内部文档和原型共享服务。它扫描 `data/` 目录中包含 Markdown 文件（文档）和 HTML 原型的文件夹，然后在具有并排查看功能的 Web 界面中展示它们。
