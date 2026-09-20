@@ -32,11 +32,11 @@
           >
             <template v-if="row.kind === 'folder'">
               <ChevronRightIcon class="doc-tree-arrow" :class="{ 'is-expanded': row.expanded }" />
-              <FolderIcon class="doc-tree-icon doc-tree-icon-folder" />
+              <FolderFilledIcon class="doc-tree-icon doc-tree-icon-folder" />
               <span class="doc-tree-name">{{ row.name }}</span>
             </template>
             <template v-else>
-              <FileIcon class="doc-tree-icon doc-tree-icon-file" />
+              <FileMarkdownIcon class="doc-tree-icon doc-tree-icon-file" />
               <span class="doc-tree-name">{{ row.name }}</span>
             </template>
           </div>
@@ -195,7 +195,7 @@
 <script setup>
 import { ref, computed, watch, nextTick, onMounted, onUnmounted, createVNode, render } from 'vue';
 import { ChatMarkdown } from '@tdesign-vue-next/chat';
-import { ChevronDownIcon, ChevronRightIcon, FileCopyIcon, CheckCircleIcon, LinkIcon, FolderIcon, FileIcon, JumpIcon, RefreshIcon } from 'tdesign-icons-vue-next';
+import { ChevronDownIcon, ChevronRightIcon, FileCopyIcon, CheckCircleIcon, LinkIcon, FolderFilledIcon, FileMarkdownIcon, JumpIcon, RefreshIcon } from 'tdesign-icons-vue-next';
 import { MessagePlugin } from 'tdesign-vue-next';
 import { Transformer } from 'markmap-lib';
 import { Markmap } from 'markmap-view';
@@ -1765,7 +1765,7 @@ defineExpose({ locateLink });
 }
 
 .doc-tree-icon-file {
-  color: #94a3b8;
+  color: #3b82f6;
 }
 
 .doc-tree-name {

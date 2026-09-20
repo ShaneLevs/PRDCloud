@@ -1,5 +1,6 @@
 import fs from 'fs/promises';
 import path from 'path';
+import crypto from 'crypto';
 
 const DATA_ROOT = path.resolve(process.cwd(), 'data');
 
@@ -125,6 +126,69 @@ export async function scanDocsRecursive(folderPath, basePath = '', includeAll = 
 
   items.sort(compareDocItems);
   return items;
+}
+
+/**
+ * 递归收集文件夹内的文件（相对路径 + 大小 + mtime）
+ * 跳过点开头的目录/文件（如 .stversions、.tmp-uploads）
+ */
+async function collectFilesForFingerprint(dirPath, basePath, acc) {
+  let entries;
+  try {
+    entries = await fs.readdir(dirPath, { withFileTypes: true });
+  } catch {
+    return;
+  }
+
+  for (const entry of entries) {
+    if (entry.name.startsWith('.')) continue;
+    const relPath = basePath ? `${basePath}/${entry.name}` : entry.name;
+    const fullPath = path.join(dirPath, entry.name);
+
+    if (entry.isDirectory()) {
+      await collectFilesForFingerprint(fullPath, relPath, acc);
+    } else if (entry.isFile()) {
+      try {
+        const stat = await fs.stat(fullPath);
+        acc.push({ relPath, size: stat.size, mtimeMs: stat.mtimeMs });
+      } catch {
+        // 单个文件 stat 失败不影响整体指纹
+      }
+    }
+  }
+}
+
+/**
+ * 计算文件夹的内容指纹
+ *
+ * 用于判断 agent 本地副本是否需要重新下载：取所有文件（相对路径 + 大小 + mtime）排序后哈希。
+ * 只读文件系统元数据、不读内容，因此对大文件夹也很快。
+ * 同一个指纹同时用作打包下载接口的 ETag（`routes/requests.js`）。
+ *
+ * @param {string} folderPath - 文件夹绝对路径
+ * @returns {Promise<{ fingerprint: string, fileCount: number, totalBytes: number, latestMtime: Date|null }>}
+ */
+export async function getFolderFingerprint(folderPath) {
+  const files = [];
+  await collectFilesForFingerprint(folderPath, '', files);
+  files.sort((a, b) => a.relPath.localeCompare(b.relPath));
+
+  const hash = crypto.createHash('sha1');
+  let totalBytes = 0;
+  let latestMtime = 0;
+
+  for (const file of files) {
+    hash.update(`${file.relPath}|${file.size}|${file.mtimeMs}\n`);
+    totalBytes += file.size;
+    if (file.mtimeMs > latestMtime) latestMtime = file.mtimeMs;
+  }
+
+  return {
+    fingerprint: hash.digest('hex').slice(0, 16),
+    fileCount: files.length,
+    totalBytes,
+    latestMtime: latestMtime ? new Date(latestMtime) : null
+  };
 }
 
 /**

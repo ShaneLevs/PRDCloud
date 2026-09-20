@@ -3,7 +3,7 @@ import fs from 'fs/promises';
 import fsStat from 'fs';  // 用于 statSync
 import path from 'path';
 import { ZipArchive } from 'archiver';
-import { scanRequests, getRequestDetail, getPrototypeFilePath, resolveRequestPath, getAssetFilePath } from '../services/fileScanner.js';
+import { scanRequests, getRequestDetail, getPrototypeFilePath, resolveRequestPath, getAssetFilePath, getFolderFingerprint } from '../services/fileScanner.js';
 import { prdBridgeSource } from '../services/prdBridgeSource.js';
 
 // 去除 P- 和 S- 前缀
@@ -197,6 +197,30 @@ router.get('/download/*splat', async (req, res) => {
     const stat = await fs.stat(folderPath);
     if (!stat.isDirectory()) {
       return res.status(404).json({ error: '需求不存在' });
+    }
+
+    // 内容指纹作为 ETag：MCP 工具返回同一指纹，agent 可以用它判断本地副本是否需要更新
+    const archiveInfo = await getFolderFingerprint(folderPath);
+    const etag = `"${archiveInfo.fingerprint}"`;
+    res.setHeader('ETag', etag);
+    res.setHeader('Cache-Control', 'no-cache');
+    if (archiveInfo.latestMtime) {
+      // Last-Modified 让 curl -z / If-Modified-Since 也能做条件下载
+      res.setHeader('Last-Modified', archiveInfo.latestMtime.toUTCString());
+    }
+
+    // 内容未变：不重复传输，直接 304
+    // 支持两种条件请求：If-None-Match（ETag）和 If-Modified-Since（curl -z 用的就是后者）
+    let notModified = req.headers['if-none-match'] === etag;
+    if (!notModified && req.headers['if-modified-since'] && archiveInfo.latestMtime) {
+      const since = Date.parse(req.headers['if-modified-since']);
+      // HTTP 时间只精确到秒，比较时把文件时间向下取整到秒
+      if (!Number.isNaN(since) && Math.floor(archiveInfo.latestMtime.getTime() / 1000) * 1000 <= since) {
+        notModified = true;
+      }
+    }
+    if (notModified) {
+      return res.status(304).end();
     }
 
     // 设置响应头

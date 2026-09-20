@@ -336,8 +336,9 @@
           </div>
           <div class="mcp-usage-detail" v-if="mcpUsage.total > 0">
             最近调用：{{ formatRelativeTime(mcpUsage.lastCallAt) }}
-            <template v-if="mcpUsage.tools.read_file"> · read_file {{ mcpUsage.tools.read_file }} 次</template>
-            <template v-if="mcpUsage.tools.list_files"> · list_files {{ mcpUsage.tools.list_files }} 次</template>
+            <template v-for="(count, name) in mcpUsage.tools" :key="name">
+               · {{ name }} {{ count }} 次
+            </template>
           </div>
           <div class="mcp-usage-detail" v-else>
             尚无调用记录

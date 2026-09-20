@@ -113,8 +113,11 @@ DELETE /api/admin/workspaces/:id                 # 删除工作区
 
 **MCP 工具：**
 
-- `list_files(workspace, path?, all?)` — 列出工作空间的逻辑文档树（P-项目 → S-需求 → 文档）。默认仅列 Markdown 文档，`all=true` 时列出需求下的所有文件（含 `原型/` 目录、图片、CSS/JS 资源）。
-- `read_file(workspace, path)` — 读取文件内容。支持 Markdown、HTML（含原型）、CSS/JS 等文本文件（上限 1MB）；图片（png/jpg/jpeg/gif/webp/bmp）以 base64 图片内容返回，上限 5MB。
+- `list_files(workspace, path?, all?)` — 列出工作空间的逻辑文档树（P-项目 → S-需求 → 文档）。默认仅列 Markdown 文档，`all=true` 时列出需求下的所有文件（含 `原型/` 目录、图片、CSS/JS 资源）。每个文件名后括号内标注文件大小，便于判断是否需要读取。
+- `read_file(workspace, path, offset?, limit?)` — 读取文件内容。支持 Markdown、HTML（含原型）、CSS/JS 等文本文件；图片（png/jpg/jpeg/gif/webp/bmp）以 base64 图片内容返回，上限 5MB。文本文件不超过 1MB 时整份返回；超过则返回开头 500 行并说明总行数，可用 `offset`（起始行号）/`limit`（行数，最多 5000）按行分段读取。
+- `download_request(workspace, path, knownFingerprint?)` — 返回整个需求文件夹的 zip 下载链接和「内容指纹」，供 agent 下载到本地解压后用本地工具检索（文件多、文件大时比逐个 `read_file` 省 token）。带上上次的指纹调用，内容没变会直接回「已最新」；下载链接支持 `ETag`/`Last-Modified` 条件请求，`curl -z` 拿 304 不重复传输。
+- `file_history(workspace, path, limit?, context?, ignoreWhitespace?, diff?)` — 查询某个文件的变更历史（类似 `git log -p`），返回每次变更的时间与行级 diff。数据来自 Syncthing 文件版本归档。
+- `recent_changes(workspace, days?, limit?)` — 列出最近 N 天内变更过的文件（按时间倒序）。
 
 路径格式为 `工作空间/P-项目/S-需求/文件`，原型文件为 `工作空间/P-项目/S-需求/原型/文件名.html`，文档引用的图片与文档同目录。文档页面和原型页面均有「复制 MCP 路径」按钮可直接复制路径。
 

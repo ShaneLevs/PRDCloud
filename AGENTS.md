@@ -63,13 +63,68 @@ data/
 
 ## API 端点
 
+**所有业务接口都按工作区划分**（工作区 = `data/` 下的一级目录，如 `theo`、`zyc`、`综合安全`）：
+
 ```
-GET /api/requests                        # 列出所有项目和需求
-GET /api/requests/:id                    # 获取需求详情（id 可包含斜杠）
-GET /api/requests/prototype/:id/*        # 提供原型静态文件
+GET  /api/workspaces                         # 列出所有工作区 [{name, initials}]
+GET  /api/:workspace/requests                # 列出该工作区的项目和需求
+GET  /api/:workspace/requests/*splat         # 获取需求详情（id 可包含斜杠，需分段编码）
+GET  /api/:workspace/requests/prototype/*    # 提供原型静态文件
+GET  /api/:workspace/requests/assets/*       # 提供原型引用的图片等静态资源
+GET  /api/:workspace/requests/download/*     # 下载需求打包文件
+GET  /api/:workspace/stars                   # 收藏（快捷方式）
+GET  /api/:workspace/groups                  # 分组
+POST /mcp/                                   # MCP（全局，支持所有工作区）
+POST /mcp/:workspace                         # MCP（单工作区）
+GET  /mcp/usage-stats                        # MCP 调用量统计
 ```
 
+**注意：** 不存在 `/api/requests` 这类不带工作区的接口，路由前缀是 `/api/:workspace/...`。
+
 **重要：** 在 `routes/requests.js` 中，`/prototype/*` 路由必须定义在 `/*` 之前，否则通配符路由会先匹配。
+
+## MCP 服务
+
+**实现：** `routes/mcp.js` 注册工具，`services/mcpTools.js`（读文件）/ `services/fileHistory.js`（变更历史）实现逻辑。
+
+**提供的工具：**
+
+| 工具 | 作用 | 数据来源 |
+| --- | --- | --- |
+| `list_files` | 列出 P-项目/S-需求 逻辑文档树，每个文件附大小 | 文件系统 |
+| `read_file` | 读取文档、原型 HTML、图片（图片按 base64 返回）；大文件支持 offset/limit 按行分段读 | 文件系统 |
+| `download_request` | 返回整个需求文件夹的 zip 下载链接 + 内容指纹，agent 自行下载解压后本地检索 | 文件系统 |
+| `file_history` | 查询某文件的变更历史，返回行级 diff（类似 `git log -p`） | Syncthing 归档 |
+| `recent_changes` | 列出最近 N 天内变更过的文件 | Syncthing 归档 |
+
+新增工具时需要同步三处：单工作区版（`createMcpServer`）、全局版（`createGlobalMcpServer`），以及调用量统计（`Home.vue` 中按工具名动态渲染，无需改前端）。
+
+**`download_request` 的更新机制（重点）：** 返回的「内容指纹」由需求文件夹内所有文件的相对路径 + 大小 + mtime 哈希而成（`fileScanner.js` 的 `getFolderFingerprint`，只读元数据不读内容）。调用方把指纹存在本地，下次调用带 `knownFingerprint` —— 一致则只回「已最新」，不一致才提示重新下载。同一指纹同时用作打包接口的 `ETag`，并配 `Last-Modified`，因此 `curl -z` / `If-None-Match` 条件下载也能拿到 304，不会重复传输（见 `routes/requests.js` 的 `/download/*splat`）。
+
+**下载链接的地址来源：** `routes/mcp.js` 的 `resolveBaseUrl(req)` 优先读 `PUBLIC_BASE_URL` 环境变量，否则取当前请求的 `Host` —— agent 能连到我们的地址，就是它请求时用的地址，局域网 IP / localhost 都自动正确。
+
+## Syncthing 文件版本（变更历史）
+
+**背景：** `data/` 下的工作区由产品经理通过 Syncthing 同步到服务器。服务器上的三个文件夹（`theo`/`zyc`/`综合安全`）类型为 `receiveonly`，并启用了**简单文件版本控制**；文件被同步覆盖或删除时，Syncthing 把旧内容**完整归档**（整份副本，不是增量补丁）。
+
+**落盘规则（`services/fileHistory.js` 依赖这套约定）：**
+
+```
+P-项目/S-需求/文档.md
+  → <工作区>/.stversions/P-项目/S-需求/文档~20260918-172807.md
+```
+
+- 归档目录：工作区**根目录**下的 `.stversions/`（Docker 部署下即 `/app/data/<工作区>/.stversions`，已随 `-v data:/app/data` 挂载，容器内可直接读）
+- 目录结构**镜像**原目录，时间戳插在**扩展名之前**：`原名~YYYYMMDD-HHMMSS.扩展名`
+- 归档文件的 **mtime = 该版本内容最后写入的时刻**；**文件名时间戳 = 该版本被下一次修改覆盖的时刻**。两者含义不同，做变更时间线时不能混用
+
+**时区：** 文件名里的时间戳由 Syncthing 按**宿主机本地时间**写入，不含时区信息；而容器一般跑在 UTC（宿主机是 CST，差 8 小时）。`fileHistory.js` 因此用固定的 `TZ_OFFSET_MINUTES`（默认 +08:00，可用环境变量 `HISTORY_TZ_OFFSET_MINUTES` 覆盖）统一解析时间戳和格式化输出，**不要**改成依赖运行环境的本地时区，否则同一条记录里会出现两种时间基准。
+
+**两个必须知道的限制：**
+- 版本控制只归档**从其他设备同步过来的变更**，服务器本地改动不会归档
+- 只记录**启用之后**的变更，之前的历史无法追溯
+
+**扫描器兼容：** `.stversions` 里会出现 `P-项目/S-需求` 同名目录，`services/fileScanner.js` 中每处目录遍历都用 `entry.name.startsWith('.')` 跳过点开头的目录，新增扫描逻辑时必须保留这个过滤，否则首页会扫出重复项目。
 
 ## 跨平台兼容性
 
