@@ -92,14 +92,14 @@ GET  /mcp/usage-stats                        # MCP 调用量统计
 | 工具 | 作用 | 数据来源 |
 | --- | --- | --- |
 | `list_files` | 列出 P-项目/S-需求 逻辑文档树，每个文件附大小 | 文件系统 |
-| `read_file` | 读取文档、原型 HTML、图片（图片按 base64 返回）；大文件支持 offset/limit 按行分段读 | 文件系统 |
+| `read_file` | 读取文档、原型 HTML、图片（图片按 base64 返回）；文本文件上限 1MB，超过提示改用 `download_request` | 文件系统 |
 | `download_request` | 返回整个需求文件夹的 zip 下载链接 + 内容指纹，agent 自行下载解压后本地检索 | 文件系统 |
 | `file_history` | 查询某文件的变更历史，返回行级 diff（类似 `git log -p`） | Syncthing 归档 |
 | `recent_changes` | 列出最近 N 天内变更过的文件 | Syncthing 归档 |
 
 新增工具时需要同步三处：单工作区版（`createMcpServer`）、全局版（`createGlobalMcpServer`），以及调用量统计（`Home.vue` 中按工具名动态渲染，无需改前端）。
 
-**`download_request` 的更新机制（重点）：** 返回的「内容指纹」由需求文件夹内所有文件的相对路径 + 大小 + mtime 哈希而成（`fileScanner.js` 的 `getFolderFingerprint`，只读元数据不读内容）。调用方把指纹存在本地，下次调用带 `knownFingerprint` —— 一致则只回「已最新」，不一致才提示重新下载。同一指纹同时用作打包接口的 `ETag`，并配 `Last-Modified`，因此 `curl -z` / `If-None-Match` 条件下载也能拿到 304，不会重复传输（见 `routes/requests.js` 的 `/download/*splat`）。
+**`download_request` 的更新机制（重点）：** 返回的「内容指纹」由需求文件夹内所有文件的相对路径 + 大小 + mtime 哈希而成（`fileScanner.js` 的 `getFolderFingerprint`，只读元数据不读内容）。调用方把指纹存在本地，**每次开始处理某需求前**先带 `knownFingerprint` 调一次 —— 一致则只回「已最新」，不一致才提示重新下载；这条工作流写在两个版本的工具描述（`DOWNLOAD_TOOL_DESC`）里，是"定期更新"唯一的抓手（服务端无法主动通知，只能靠调用方按描述自查）。同一指纹同时用作打包接口的 `ETag`，并配 `Last-Modified`，因此 `curl -z` / `If-None-Match` 条件下载也能拿到 304，不会重复传输（见 `routes/requests.js` 的 `/download/*splat`）。
 
 **下载链接的地址来源：** `routes/mcp.js` 的 `resolveBaseUrl(req)` 优先读 `PUBLIC_BASE_URL` 环境变量，否则取当前请求的 `Host` —— agent 能连到我们的地址，就是它请求时用的地址，局域网 IP / localhost 都自动正确。
 

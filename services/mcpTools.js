@@ -156,27 +156,10 @@ const IMAGE_MIME_TYPES = new Map([
 ]);
 
 /**
- * 不限量返回整份内容的阈值：文件不超过这个大小且调用方没传 offset/limit 时，整份返回
- * （超过则返回开头一段 + 分段读取提示，不再直接拒绝）
+ * 文本文件大小限制：1MB
+ * 超过则不直接返回内容，改为引导调用方用 download_request 整包下载到本地查看
  */
-const MAX_FULL_FILE_SIZE = 1 * 1024 * 1024;
-
-/**
- * 单次返回的最大字节数（防止一行的压缩产物撑爆一次响应）
- */
-const MAX_CHUNK_BYTES = 512 * 1024;
-
-/**
- * 大文件默认返回的行数，以及单次可请求的最大行数
- * （工具描述里会引用这两个值，保持导出一致）
- */
-export const DEFAULT_HEAD_LINES = 500;
-export const MAX_CHUNK_LINES = 5000;
-
-/**
- * 文本文件绝对上限：超过则拒绝（按行分段需要把文件读进内存，避免超大文件打爆服务）
- */
-const MAX_TEXT_FILE_SIZE = 50 * 1024 * 1024;
+const MAX_FILE_SIZE = 1 * 1024 * 1024;
 
 /**
  * 图片文件大小限制：5MB（base64 编码后约 6.7MB）
@@ -368,9 +351,9 @@ export async function listFiles(workspace, args = {}) {
 /**
  * MCP 工具：读取文件内容
  * 支持 Markdown、HTML 原型、CSS/JS 等文本文件；图片以 base64 内容块返回。
- * 文本文件超过 MAX_FULL_FILE_SIZE 时不再拒绝，而是返回开头若干行并给出分段读取（offset/limit）提示
+ * 文本文件超过 MAX_FILE_SIZE 时不返回内容，而是引导调用方用 download_request 整包下载
  * @param {string} workspace - 工作区名称
- * @param {{ path: string, offset?: number, limit?: number }} args - 文件路径，可选起始行号与行数
+ * @param {{ path: string }} args - 文件在工作区中的相对路径
  * @returns {Promise<{ content: Array<{ type: string, text?: string, data?: string, mimeType?: string }>, isError?: boolean }>}
  */
 export async function readFile(workspace, args = {}) {
@@ -432,24 +415,23 @@ export async function readFile(workspace, args = {}) {
       };
     }
 
-    if (stat.size > MAX_TEXT_FILE_SIZE) {
+    // 检查文件大小：超过 1MB 不返回内容，指引到 download_request（整包下载到本地查看）
+    if (stat.size > MAX_FILE_SIZE) {
       return {
-        content: [{ type: 'text', text: `文件过大：${logicalPath} (${formatSize(stat.size)})，超过 ${formatSize(MAX_TEXT_FILE_SIZE)} 上限，无法读取` }],
+        content: [{
+          type: 'text',
+          text: `文件过大：${logicalPath} (${formatSize(stat.size)})，超过 ${formatSize(MAX_FILE_SIZE)} 限制，无法直接读取。\n` +
+            `请改用 download_request 下载该文件所属的需求文件夹，在本地解压后用本地工具查看（工具描述里有用法和更新判断方式）。`
+        }],
         isError: true
       };
     }
 
     const content = await fs.readFile(resolvedPath, 'utf-8');
 
-    // 未指定范围且文件不大：整份返回
-    const rangeRequested = Number.isInteger(args.offset) || Number.isInteger(args.limit);
-    if (!rangeRequested && stat.size <= MAX_FULL_FILE_SIZE) {
-      return {
-        content: [{ type: 'text', text: content }]
-      };
-    }
-
-    return readFileRange(content, logicalPath, stat.size, args);
+    return {
+      content: [{ type: 'text', text: content }]
+    };
   } catch (error) {
     // 处理编码错误（可能是不在二进制扩展名列表中的二进制文件）
     if (error.code === 'ERR_INVALID_UTF8') {
@@ -579,7 +561,8 @@ export async function downloadRequest(workspace, args = {}, baseUrl = '') {
           `   （macOS/Linux 用 unzip；Windows PowerShell 用 Expand-Archive -Path "${displayName}.zip" -DestinationPath "<本地目录>" -Force）\n` +
           `2. 在解压出的目录里用本地工具（grep/ripgrep、读文件）检索，不要再逐个调用 read_file，省 token 也更快。\n` +
           `3. 记下指纹 ${info.fingerprint}（例如写进 <本地目录>/.prdcloud-sync.json）。\n` +
-          `4. 之后需要更新时：再次调用本工具并带上 knownFingerprint=${info.fingerprint} —— 内容没变会直接告诉你「已最新」，不会让你白下一遍。\n` +
+          `4. 之后每次开始处理这个需求前，先调用本工具并带上 knownFingerprint=${info.fingerprint}：` +
+          `内容没变会直接告诉你「已最新」，此时直接用本地副本；变了会提示重新下载。\n` +
           `   也可以让服务端做条件下载：curl -L -z "<本地已下载的 zip>" -o "${displayName}.zip" "${url}"（服务端支持 ETag/Last-Modified，内容未变返回 304，不重复传输）。`
       }]
     };
@@ -600,69 +583,3 @@ function formatDateTime(date) {
     `${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
-/**
- * 按行切分文本内容，返回「说明 + 内容」两个内容块
- *
- * offset 为起始行号（1 起），limit 为返回行数（默认 DEFAULT_HEAD_LINES）;
- * 单行过长导致超过 MAX_CHUNK_BYTES 时按字节截断（压缩后的 JS/CSS 常见）
- *
- * @param {string} content - 文件全文
- * @param {string} logicalPath - 逻辑路径（用于提示文案）
- * @param {number} totalBytes - 文件字节数
- * @param {{ offset?: number, limit?: number }} args
- * @returns {{ content: Array<{ type: string, text: string }>, isError?: boolean }}
- */
-function readFileRange(content, logicalPath, totalBytes, args) {
-  const lines = content.split(/\r?\n/);
-  // 文件以换行结尾时，split 会多出一个空串，不计入行数
-  const totalLines = lines[lines.length - 1] === '' ? lines.length - 1 : lines.length;
-
-  const offset = Number.isInteger(args.offset) && args.offset > 0 ? args.offset : 1;
-  const limit = Number.isInteger(args.limit) && args.limit > 0
-    ? Math.min(args.limit, MAX_CHUNK_LINES)
-    : DEFAULT_HEAD_LINES;
-
-  if (offset > totalLines) {
-    return {
-      content: [{ type: 'text', text: `起始行超出文件末尾：${logicalPath} 共 ${totalLines} 行，请求从第 ${offset} 行开始` }],
-      isError: true
-    };
-  }
-
-  const start = offset - 1;
-  const end = Math.min(start + limit, totalLines);
-  let chunk = lines.slice(start, end).join('\n');
-  let byteTruncated = false;
-
-  if (Buffer.byteLength(chunk, 'utf-8') > MAX_CHUNK_BYTES) {
-    // 截断处可能落在多字节字符中间，去掉末尾残缺字符
-    chunk = Buffer.from(chunk, 'utf-8').subarray(0, MAX_CHUNK_BYTES).toString('utf-8').replace(/\uFFFD+$/, '');
-    byteTruncated = true;
-  }
-
-  if (offset === 1 && end >= totalLines && !byteTruncated) {
-    return { content: [{ type: 'text', text: chunk }] };
-  }
-
-  const rangeText = byteTruncated
-    ? `本次返回第 ${offset}-${end} 行，但内容因单行过长被截断到 ${formatSize(MAX_CHUNK_BYTES)}（压缩后的 JS/CSS 常见，按行分页对这类文件无效）`
-    : `本次返回第 ${offset}-${end} 行`;
-  const nextHint = end < totalLines
-    ? `继续读取请传 offset=${end + 1}（单次最多 ${MAX_CHUNK_LINES} 行）`
-    : (byteTruncated ? '这已是最后一行，剩余内容无法通过本工具获取' : '已到文件末尾');
-
-  // 内容被字节截断时拿不到完整文件，落盘 + 本地检索的引导在这类文件上没有意义
-  const tailHint = byteTruncated
-    ? ''
-    : '如果需要在同一份文件上反复查找，建议先把内容保存到本地临时文件，再用本地搜索查看需要的片段（本地落盘与检索由调用方 agent 自己完成）。';
-
-  return {
-    content: [
-      {
-        type: 'text',
-        text: `[大文件，仅返回部分内容] ${logicalPath}：共 ${totalLines} 行 / ${formatSize(totalBytes)}，${rangeText}。${nextHint}。${tailHint}`
-      },
-      { type: 'text', text: chunk }
-    ]
-  };
-}

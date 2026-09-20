@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { scanWorkspaces } from '../services/fileScanner.js';
-import { listFiles, readFile, downloadRequest, getWorkspaceInitials, DEFAULT_HEAD_LINES, MAX_CHUNK_LINES } from '../services/mcpTools.js';
+import { listFiles, readFile, downloadRequest, getWorkspaceInitials } from '../services/mcpTools.js';
 import { fileHistory, recentChanges } from '../services/fileHistory.js';
 import { recordToolCall, getUsageSummary } from '../services/mcpUsage.js';
 
@@ -11,14 +11,12 @@ const router = express.Router();
 
 /**
  * 大文件处理提示：read_file 单次把整份内容送进上下文会撑爆模型上下文，
- * 因此大文件优先引导调用方改用 download_request（整包下载到本地检索），其次才是 offset/limit 分段读
+ * 因此超过 1MB 直接拒绝，引导调用方改用 download_request 整包下载到本地
  */
 const LARGE_FILE_HINT =
-  `\n\n大文件处理：不要一次性通读大文件（可参考 list_files 返回的文件大小）。` +
-  `需要一次看多个文件、或文件很大（几 MB 的原型资源、压缩后的 JS/CSS）时，` +
-  `优先用 download_request 把整个需求文件夹下载到本地解压，再用本地搜索工具（grep/ripgrep）检索，比逐个 read_file 更省 token。` +
-  `只想取某一段时也可以分段读：超过 1MB 的文本文件默认只返回开头 ${DEFAULT_HEAD_LINES} 行，并在首个内容块里说明总行数和接下来怎么读；` +
-  `继续读取请传 offset（起始行号，从 1 开始）和 limit（返回行数，单次最多 ${MAX_CHUNK_LINES} 行）。`;
+  `\n\n大文件处理：不要用本工具读大文件。超过 1MB 的文本文件会被拒绝（可参考 list_files 返回的文件大小），` +
+  `需要看这类文件、或需要一次看多个文件时，请改用 download_request：它返回该需求文件夹的 zip 下载链接，` +
+  `下载解压后用本地工具（grep/ripgrep 等）检索，比逐个 read_file 更省 token 也更快。`;
 
 /**
  * list_files 描述中关于文件大小的说明
@@ -31,10 +29,11 @@ const FILE_SIZE_HINT =
  */
 const DOWNLOAD_TOOL_DESC =
   `把整个需求文件夹（含原型、图片等所有文件）打包成 zip，返回下载链接，由你下载到本地解压后用本地工具检索。\n` +
-  `适用场景：需要同时看多个文件，或单个文件很大（几 MB 的原型资源、压缩后的 JS/CSS）—— 这时候逐个 read_file 既慢又会把上下文塞满，` +
+  `适用场景：需要同时看多个文件，或单个文件很大（几 MB 的原型资源、压缩后的 JS/CSS）—— 这时候 read_file 读不了（超过 1MB 会被拒绝），` +
   `下载到本地用 grep/ripgrep 检索更省 token。\n\n` +
-  `更新判断：返回结果里带「内容指纹」。请把它记在本地（例如 <本地目录>/.prdcloud-sync.json），` +
-  `下次调用时带上 knownFingerprint=<上次的指纹>：指纹一致会直接告诉你「无需重新下载」，不一致就重新下载解压覆盖。\n` +
+  `保持本地副本更新（重要，请照做）：返回结果里带「内容指纹」。把指纹记在本地（例如 <本地目录>/.prdcloud-sync.json），` +
+  `之后每次开始处理某个需求前，先带上 knownFingerprint=<上次的指纹> 调用一次本工具：` +
+  `指纹一致会直接回「已最新」，此时直接用本地副本；不一致就重新下载解压覆盖，并更新记下的指纹。\n` +
   `下载链接本身也支持条件请求（ETag / Last-Modified），可用 curl -L -z "<本地已下载的 zip>" -o "<本地 zip>" "<链接>"，` +
   `内容没变时服务端返回 304，不会重复传输。`;
 
@@ -82,9 +81,7 @@ function createMcpServer(workspace, ctx = { baseUrl: '' }) {
     `\n示例：path = "${workspace}/P-安全体检/S-分析报告/分析报告需求文档.md"，path = "${workspace}/P-安全体检/S-分析报告/原型/index.html"` +
     LARGE_FILE_HINT,
     {
-      path: z.string().describe(`文件路径，格式：${workspace}/P-项目/S-需求/文件名。第一段「${workspace}」为工作空间名。如 "${workspace}/P-安全体检/S-分析报告/分析报告需求文档.md"。原型文件为 "${workspace}/P-项目/S-需求/原型/文件名.html"。文档引用的图片与文档同目录，路径同理。系统会自动递归搜索实际文件位置。`),
-      offset: z.number().int().positive().optional().describe(`起始行号（从 1 开始），用于分段读取大文件。不传则从第 1 行开始`),
-      limit: z.number().int().positive().optional().describe(`返回的行数，单次最多 ${MAX_CHUNK_LINES} 行。不传时：文件不超过 1MB 返回全部内容，超过则返回开头 ${DEFAULT_HEAD_LINES} 行`)
+      path: z.string().describe(`文件路径，格式：${workspace}/P-项目/S-需求/文件名。第一段「${workspace}」为工作空间名。如 "${workspace}/P-安全体检/S-分析报告/分析报告需求文档.md"。原型文件为 "${workspace}/P-项目/S-需求/原型/文件名.html"。文档引用的图片与文档同目录，路径同理。系统会自动递归搜索实际文件位置。`)
     },
     async (args) => {
       await recordToolCall('read_file');
@@ -184,15 +181,13 @@ async function createGlobalMcpServer(ctx = { baseUrl: '' }) {
     LARGE_FILE_HINT,
     {
       workspace: z.string().optional().describe(`工作空间名称（可选）。如果路径第一段已是工作空间名，可省略。可用工作空间：${wsList}`),
-      path: z.string().describe(`文件路径。格式：工作空间/P-项目/S-需求/文件名。第一段为工作空间名，如 "${firstWs}/P-安全体检/S-分析报告/分析报告需求文档.md"。原型文件为 "${firstWs}/P-项目/S-需求/原型/文件名.html"，文档引用的图片与文档同目录。若省略 workspace 参数，系统从 path 第一段自动提取工作空间名。`),
-      offset: z.number().int().positive().optional().describe(`起始行号（从 1 开始），用于分段读取大文件。不传则从第 1 行开始`),
-      limit: z.number().int().positive().optional().describe(`返回的行数，单次最多 ${MAX_CHUNK_LINES} 行。不传时：文件不超过 1MB 返回全部内容，超过则返回开头 ${DEFAULT_HEAD_LINES} 行`)
+      path: z.string().describe(`文件路径。格式：工作空间/P-项目/S-需求/文件名。第一段为工作空间名，如 "${firstWs}/P-安全体检/S-分析报告/分析报告需求文档.md"。原型文件为 "${firstWs}/P-项目/S-需求/原型/文件名.html"，文档引用的图片与文档同目录。若省略 workspace 参数，系统从 path 第一段自动提取工作空间名。`)
     },
     async (args) => {
       await recordToolCall('read_file');
       // 如果 workspace 没传，从 path 第一段提取
       const ws = args.workspace || args.path?.split('/')[0] || '';
-      return await readFile(ws, { path: args.path, offset: args.offset, limit: args.limit });
+      return await readFile(ws, { path: args.path });
     }
   );
 
