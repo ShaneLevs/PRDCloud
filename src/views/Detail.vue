@@ -227,7 +227,8 @@ function refreshPrototype() {
 }
 
 // 刷新文档：重新拉取需求详情，更新 Markdown 内容（保留当前选中的文档）
-async function refreshDocs() {
+// silent=true（定时自动刷新）时成功/失败都不弹提示，避免每小时打扰阅读
+async function refreshDocs(silent = false) {
   try {
     const detail = await getRequestDetail(currentWorkspace.value, route.params.path);
     const oldIndex = currentDocIndex.value;
@@ -235,11 +236,26 @@ async function refreshDocs() {
     if (detail?.docList?.length) {
       currentDocIndex.value = Math.min(oldIndex, detail.docList.length - 1);
     }
-    MessagePlugin.success('文档已刷新');
+    if (!silent) MessagePlugin.success('文档已刷新');
   } catch (error) {
     console.error(error);
-    MessagePlugin.error('文档刷新失败');
+    if (!silent) MessagePlugin.error('文档刷新失败');
   }
+}
+
+// ============================================================
+// 定时自动刷新：详情页常驻不关的人很多，PM 更新内容后无感知。
+// 每 1 小时静默刷新当前可见的面板（并排模式两边都刷），
+// 复用手动刷新逻辑；自动刷新失败仅记 console，不弹提示。
+// ============================================================
+const AUTO_REFRESH_INTERVAL_MS = 60 * 60 * 1000;
+let autoRefreshTimer = null;
+
+function autoRefreshVisiblePanels() {
+  // 文档面板可见（doc / split）→ 刷新文档
+  if (viewMode.value !== 'prototype') refreshDocs(true);
+  // 原型面板可见且有原型（prototype / split）→ 自增 reloadKey 重建 iframe 取最新内容
+  if (viewMode.value !== 'doc' && request.value?.prototypeFiles?.length) refreshPrototype();
 }
 
 // ============================================================
@@ -377,6 +393,8 @@ watch(currentDocIndex, (newIndex) => {
 onMounted(async () => {
   // 添加键盘事件监听
   document.addEventListener('keydown', handleKeydown);
+  // 定时自动刷新（详情页常驻场景，见 autoRefreshVisiblePanels 注释）
+  autoRefreshTimer = setInterval(autoRefreshVisiblePanels, AUTO_REFRESH_INTERVAL_MS);
 
   try {
     // 路由参数可能是 "S-独立需求" 或 "P-项目/S-需求"
@@ -446,6 +464,8 @@ onUnmounted(() => {
   prdLink.dispose?.();
   // 移除键盘事件监听
   document.removeEventListener('keydown', handleKeydown);
+  // 停掉定时自动刷新
+  clearInterval(autoRefreshTimer);
   removeScrollListeners();
   // 离开需求页后恢复默认页签标题
   document.title = '文档与原型分享';
