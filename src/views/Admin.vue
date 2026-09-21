@@ -3,7 +3,14 @@
     <!-- 顶部栏 -->
     <header class="admin-header">
       <div class="header-left">
-        <div class="brand">
+        <div
+          class="brand"
+          role="button"
+          tabindex="0"
+          title="返回第一个工作区"
+          @click="goToFirstWorkspace"
+          @keydown.enter="goToFirstWorkspace"
+        >
           <img src="/logo.png" alt="Logo" class="logo" />
           <span>PRD Cloud</span>
         </div>
@@ -190,6 +197,7 @@
 
 <script setup>
 import { ref, computed, onMounted, h } from 'vue';
+import { useRouter } from 'vue-router';
 import { MessagePlugin, Popconfirm } from 'tdesign-vue-next';
 import {
   FolderIcon, FolderOpenIcon, HomeIcon,
@@ -197,6 +205,9 @@ import {
   DeleteIcon, DownloadIcon, BrowseIcon, EditIcon
 } from 'tdesign-icons-vue-next';
 import { listFiles, getDownloadUrl, previewFile as previewFileApi, uploadFiles as uploadApi, deleteFile, createFolder, createWorkspace, deleteWorkspace, renameFile } from '../api/admin.js';
+import { getWorkspaces } from '../api/workspaces.js';
+
+const router = useRouter();
 
 // 状态
 const loading = ref(false);
@@ -344,11 +355,30 @@ function navigateTo(relativePath) {
   loadFileList(relativePath);
 }
 
+// 点击左上角 Logo / PRD Cloud，回到第一个工作区
+async function goToFirstWorkspace() {
+  let firstWs = treeData.value[0] && treeData.value[0].value;
+  if (!firstWs) {
+    // 左侧工作区树尚未加载完成时，兜底重新获取
+    try {
+      const workspaces = await getWorkspaces();
+      firstWs = workspaces[0] && workspaces[0].name;
+    } catch (error) {
+      MessagePlugin.error('获取工作区列表失败');
+      return;
+    }
+  }
+  if (!firstWs) {
+    MessagePlugin.warning('暂无工作区');
+    return;
+  }
+  router.push('/ws/' + encodeURIComponent(firstWs));
+}
+
 // 初始化工作区树
 async function initTree() {
   try {
-    const res = await fetch('/api/workspaces');
-    const workspaces = await res.json();
+    const workspaces = await getWorkspaces();
     treeData.value = workspaces.map(ws => ({
       value: ws.name,
       label: ws.name
@@ -583,10 +613,21 @@ onMounted(async () => {
   display: flex;
   align-items: center;
   gap: 8px;
-  cursor: default;
+  cursor: pointer;
   font-weight: 600;
   font-size: 16px;
   color: var(--td-text-color-primary);
+  transition: opacity 0.2s;
+}
+
+.brand:hover {
+  opacity: 0.75;
+}
+
+.brand:focus-visible {
+  outline: 2px solid var(--td-brand-color);
+  outline-offset: 2px;
+  border-radius: 4px;
 }
 
 .logo {
